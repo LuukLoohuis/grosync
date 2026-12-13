@@ -16,6 +16,13 @@ export interface AccountGebruiker {
 export type AccountStap = 'kiezen' | 'mail-verstuurd' | 'klaar';
 export type AccountRoute = 'email' | 'google';
 
+/**
+ * Google aan een gastaccount koppelen kan pas als "manual linking" in Supabase
+ * aanstaat (Authentication > Sign In / Providers). Tot dan verbergen we de knop:
+ * hij geeft alleen een foutmelding. Zet dit op true zodra de instelling aan is.
+ */
+export const GOOGLE_KOPPELEN_AAN: boolean = false;
+
 export const isGast = (user: AccountGebruiker | null | undefined): boolean => user?.is_anonymous === true;
 
 /** Nog kiezen, wachten tot de bevestigingslink is geopend, of klaar. */
@@ -44,7 +51,7 @@ export const accountFoutmelding = (code: string | undefined, route: AccountRoute
     case 'manual_linking_disabled':
       return 'Een account maken met Google kan nog niet. Gebruik voorlopig je e-mailadres.';
     case 'email_address_not_authorized':
-      return 'We kunnen nu geen mail naar dit adres sturen. Probeer het later opnieuw of gebruik Google.';
+      return 'We kunnen nu geen mail naar dit adres sturen. Probeer het later opnieuw.';
     case 'over_email_send_rate_limit':
     case 'over_request_rate_limit':
       return 'Er zijn net te veel mails verstuurd. Probeer het over een paar minuten opnieuw.';

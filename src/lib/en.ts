@@ -853,6 +853,7 @@ export const EN: Record<string, string> = {
   'Het e-mailadres van dit Google-account hoort al bij een ander CoupleCart-account. Accounts samenvoegen kan niet: kies een ander Google-account of maak je account met e-mail.': "This Google account's email address already belongs to another CoupleCart account. Accounts cannot be merged, so choose a different Google account or create your account with email.",
   'Dit Google-account hoort al bij een ander CoupleCart-account. Accounts samenvoegen kan niet: kies een ander Google-account of maak je account met e-mail.': 'This Google account already belongs to another CoupleCart account. Accounts cannot be merged, so choose a different Google account or create your account with email.',
   'Een account maken met Google kan nog niet. Gebruik voorlopig je e-mailadres.': 'Creating an account with Google is not available yet. Please use your email address for now.',
+  'We kunnen nu geen mail naar dit adres sturen. Probeer het later opnieuw.': "We can't send email to this address right now. Try again later.",
   'We kunnen nu geen mail naar dit adres sturen. Probeer het later opnieuw of gebruik Google.': "We can't send email to this address right now. Try again later or use Google.",
   'Er zijn net te veel mails verstuurd. Probeer het over een paar minuten opnieuw.': 'Too many emails were sent just now. Please try again in a few minutes.',
   'Dit e-mailadres klopt niet. Kijk het nog even na.': "This email address doesn't look right. Please check it.",

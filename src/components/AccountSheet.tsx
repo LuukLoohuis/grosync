@@ -9,7 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  accountFoutmelding, accountStap, isGast, markeerGoogleKoppeling, neemAuthTerugkeer, vergeetGoogleKoppeling,
+  accountFoutmelding, accountStap, GOOGLE_KOPPELEN_AAN, isGast, markeerGoogleKoppeling, neemAuthTerugkeer, vergeetGoogleKoppeling,
 } from '@/lib/accountUpgrade';
 import { t } from '@/lib/i18n';
 
@@ -198,21 +198,25 @@ const AccountSheet = ({ open, onOpenChange }: AccountSheetProps) => {
 
           {stap === 'kiezen' && (
             <>
-              <button
-                type="button"
-                onClick={maakMetGoogle}
-                disabled={bezig !== null}
-                className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-xl border-[1.5px] border-border-strong bg-white text-[0.9375rem] font-semibold text-[#1F1F1F] shadow-flat transition-[background-color,box-shadow,transform] duration-150 ease-smooth hover:shadow-soft active:scale-[.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
-              >
-                {bezig === 'google' ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleLogo />}
-                {t('Doorgaan met Google')}
-              </button>
+              {GOOGLE_KOPPELEN_AAN && (
+                <>
+                  <button
+                    type="button"
+                    onClick={maakMetGoogle}
+                    disabled={bezig !== null}
+                    className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-xl border-[1.5px] border-border-strong bg-white text-[0.9375rem] font-semibold text-[#1F1F1F] shadow-flat transition-[background-color,box-shadow,transform] duration-150 ease-smooth hover:shadow-soft active:scale-[.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:opacity-60"
+                  >
+                    {bezig === 'google' ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleLogo />}
+                    {t('Doorgaan met Google')}
+                  </button>
 
-              <div className="flex items-center gap-3 py-1">
-                <Separator className="flex-1" />
-                <span className="text-xs font-medium text-muted-foreground">{t('of met e-mail')}</span>
-                <Separator className="flex-1" />
-              </div>
+                  <div className="flex items-center gap-3 py-1">
+                    <Separator className="flex-1" />
+                    <span className="text-xs font-medium text-muted-foreground">{t('of met e-mail')}</span>
+                    <Separator className="flex-1" />
+                  </div>
+                </>
+              )}
 
               <form onSubmit={maakMetEmail} className="space-y-2.5">
                 <Input

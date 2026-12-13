@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
-import { CalendarDays, ChefHat, Link2, Loader2, Package, Plus, ShoppingCart, Sparkles, Star, Users } from 'lucide-react';
+import { CalendarDays, ChefHat, Link2, Loader2, Package, Plus, ShoppingCart, Star, Users } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -86,7 +86,6 @@ const DELEN = [
   { icon: Package, label: 'Voorraadkast' },
   { icon: CalendarDays, label: 'Weekplan' },
   { icon: Star, label: 'Favorieten' },
-  { icon: Sparkles, label: 'Plus' },
 ] as const;
 
 /** Wat je ziet vóór je instapt: wie je uitnodigt en wat je dan samen deelt. */
