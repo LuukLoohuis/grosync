@@ -23,7 +23,7 @@ const alleenPlus = (feature: MeteredFeature | PlusFeature | null): feature is Pl
 
 const PlusSheet = ({ feature, onClose }: PlusSheetProps) => (
   <Sheet open={Boolean(feature)} onOpenChange={(open) => { if (!open) onClose(); }}>
-    <SheetContent side="bottom" className="mx-auto max-w-lg rounded-t-[20px]">
+    <SheetContent side="bottom" className="mx-auto max-h-[90vh] [@supports(height:100dvh)]:max-h-[90dvh] max-w-lg overflow-y-auto rounded-t-[20px]">
       <SheetHeader className="pr-10 text-left">
         <PlusMerk maat="lg" className="mb-2" />
         <SheetTitle className="font-display text-xl">

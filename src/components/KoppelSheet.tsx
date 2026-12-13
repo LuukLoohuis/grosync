@@ -301,16 +301,25 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
   );
 
   const ledenAantal = leden?.length ?? 0;
+  // Zonder Plus en zonder eigen uitnodiging: hier verkoopt het vel wat samen delen oplevert.
+  const aanbod = !lid && !plus && state.status === 'ready' && !state.shareCode;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="bottom" className="mx-auto flex max-h-[90vh] [@supports(height:100dvh)]:max-h-[90dvh] max-w-lg flex-col gap-0 rounded-t-[20px] p-0 shadow-sheet">
+      {/* Focus op het vel zelf: anders springt hij naar het codeveld en schuift het toetsenbord over het aanbod. */}
+      <SheetContent
+        side="bottom"
+        onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
+        className="mx-auto flex max-h-[90vh] [@supports(height:100dvh)]:max-h-[90dvh] max-w-lg flex-col gap-0 rounded-t-[20px] p-0 shadow-sheet"
+      >
         <SheetHeader className="px-5 pb-3 pt-5 pr-14 text-left">
           <SheetTitle className="flex items-center gap-2 font-display text-xl">
-            <Users className="h-5 w-5 text-primary" aria-hidden="true" /> {t('Cart Club')}
+            <Users className="h-5 w-5 text-primary" aria-hidden="true" /> {aanbod ? t('Samen één lijst') : t('Cart Club')}
           </SheetTitle>
           <SheetDescription>
-            {t('Haal je partner, huisgenoten of het hele gezin erbij. Iedereen in de club ziet en bewerkt alles: lijst, recepten, kast, favorieten en weekplan.')}
+            {aanbod
+              ? t('Start een Cart Club. Eén van jullie neemt Plus, de rest doet gratis mee.')
+              : t('Haal je partner, huisgenoten of het hele gezin erbij. Iedereen in de club ziet en bewerkt alles: lijst, recepten, kast, favorieten en weekplan.')}
           </SheetDescription>
         </SheetHeader>
 
@@ -426,17 +435,7 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
             </Button>
           )}
 
-          {!lid && state.status === 'ready' && !state.shareCode && !plus && (
-            <section aria-labelledby="club-plus" className="space-y-3">
-              <div>
-                <h3 id="club-plus" className="text-sm font-medium text-foreground">{t('Een Cart Club starten hoort bij Plus')}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {t('Meedoen met iemands club is gratis: vul hieronder de code in die je kreeg.')}
-                </p>
-              </div>
-              <PlusAanbod />
-            </section>
-          )}
+          {aanbod && <PlusAanbod voor="club" />}
 
           {!lid && state.status === 'ready' && state.shareCode && (
             <section aria-labelledby="club-uitnodigen" className="space-y-3 rounded-[14px] border border-border bg-card p-3">
@@ -489,7 +488,7 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
 
           {!lid && ledenAantal <= 1 && (
             <form onSubmit={gebruikCode} className="space-y-2 border-t border-border pt-4" noValidate>
-              <label htmlFor="club-code" className="text-sm font-medium text-foreground">{t('Heb je een code gekregen?')}</label>
+              <label htmlFor="club-code" className="text-sm font-medium text-foreground">{aanbod ? t('Code gekregen? Instappen is gratis') : t('Heb je een code gekregen?')}</label>
               <div className="flex gap-2">
                 <Input
                   id="club-code"
@@ -511,7 +510,7 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
             </form>
           )}
           <div className="space-y-2 border-t border-border pt-4">
-            <p className="text-sm font-medium text-foreground">{t("Of stuur de lijst zelf")}</p>
+            <p className="text-sm font-medium text-foreground">{aanbod ? t('Liever niet? Stuur je lijst zelf') : t("Of stuur de lijst zelf")}</p>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" className="min-h-11 gap-2" onClick={shareWhatsApp}>
                 <MessageCircle className="h-4 w-4" /> {t("Via WhatsApp")}
