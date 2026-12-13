@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Loader2, UserPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import AccountSheet from '@/components/AccountSheet';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { isGast } from '@/lib/accountUpgrade';
+import { bewaarClubIntentie, neemClubIntentie, wisClubIntentie } from '@/lib/clubIntentie';
 import { BetalenUitError, PLUS_PRIJS, startCheckout, type PlusPlan } from '@/services/plusApi';
 import { locale, t } from '@/lib/i18n';
 import { PLUS_GROEPEN } from '@/lib/plusPerks';
@@ -26,19 +27,35 @@ const CLUB_PUNTEN = [
 interface PlusAanbodProps {
   /** 'club': kort aanbod voor wie iemand wil uitnodigen. */
   voor?: 'club';
+  /** Het plan dat al gekozen was vóór de accountstap. */
+  beginPlan?: PlusPlan;
 }
 
 /** What Plus gives, a plan to pick and one button; a guest first makes an account, so Plus survives logging out. */
-const PlusAanbod = ({ voor }: PlusAanbodProps) => {
+const PlusAanbod = ({ voor, beginPlan = 'jaar' }: PlusAanbodProps) => {
   const voorClub = voor === 'club';
   const { session } = useAuth();
+  const userId = session?.user.id ?? null;
   const gast = isGast(session?.user);
-  const [plan, setPlan] = useState<PlusPlan>('jaar');
+  const [plan, setPlan] = useState<PlusPlan>(beginPlan);
   const [bezig, setBezig] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
 
+  // Het account is klaar terwijl dit vel openstond: dan hoeft de app het straks niet nog eens te openen.
+  useEffect(() => {
+    if (voorClub && !gast) neemClubIntentie(userId, 'account');
+  }, [voorClub, gast, userId]);
+
+  const maakAccount = () => {
+    if (voorClub && userId) bewaarClubIntentie(userId, 'account', plan);
+    setAccountOpen(true);
+  };
+
   const afrekenen = async () => {
     setBezig(true);
+    // Zo weet de app na Stripe of je iemand wilde uitnodigen, en alleen dan.
+    if (voorClub && userId) bewaarClubIntentie(userId, 'betaling', plan);
+    else wisClubIntentie();
     try {
       await startCheckout(plan);
     } catch (error) {
@@ -124,7 +141,7 @@ const PlusAanbod = ({ voor }: PlusAanbodProps) => {
           <p className="mt-3 text-sm text-muted-foreground">
             {t("Maak eerst een account. Dan blijft je Plus van jou, ook als je uitlogt of een nieuwe telefoon neemt.")}
           </p>
-          <Button className="mt-3 min-h-12 w-full gap-2" onClick={() => setAccountOpen(true)}>
+          <Button className="mt-3 min-h-12 w-full gap-2" onClick={maakAccount}>
             <UserPlus className="h-4 w-4" /> {t("Account maken")}
           </Button>
           <AccountSheet open={accountOpen} onOpenChange={setAccountOpen} />

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, FileDown, Link2, Loader2, LogOut, MessageCircle, QrCode, Unlink, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { lijstAlsTekst } from '@/lib/lijstTekst';
@@ -13,11 +13,16 @@ import { useAppContext } from '@/contexts/AppContext';
 import PlusAanbod from '@/components/PlusAanbod';
 import { supabase } from '@/integrations/supabase/client';
 import { t } from '@/lib/i18n';
+import type { PlusPlan } from '@/services/plusApi';
 import { clubUrl, initialen, leesCode, toonCode } from '@/lib/cartClub';
 
 interface KoppelSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Het plan dat al gekozen was vóór de accountstap. */
+  beginPlan?: PlusPlan;
+  /** Net Plus genomen om iemand uit te nodigen: maak de uitnodiging meteen. */
+  meteenUitnodigen?: boolean;
 }
 
 type LinkState =
@@ -51,7 +56,7 @@ const AVATAR = [
  * kast, favorieten en weekplan. Uitstappen kan altijd; wat de club samen deed
  * blijft bij de oprichter.
  */
-const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
+const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }: KoppelSheetProps) => {
   const { groceryItems, selfId, household, plus, refreshEntitlements } = useAppContext();
   const [state, setState] = useState<LinkState>({ status: 'loading' });
   const [leden, setLeden] = useState<Lid[] | null>(null);
@@ -76,8 +81,11 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
     setAanvragen(data ?? []);
   }, []);
 
+  // Alleen de laatste laadronde telt, anders wist een trage ronde een net gemaakte uitnodiging.
+  const laadRonde = useRef(0);
   const load = useCallback(async () => {
     if (!selfId) return;
+    const ronde = ++laadRonde.current;
     setState({ status: 'loading' });
     const { data: lists, error } = await supabase
       .from('shared_lists')
@@ -85,6 +93,7 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
       .eq('user_id', selfId)
       .order('created_at', { ascending: true })
       .limit(1);
+    if (ronde !== laadRonde.current) return;
     if (error) {
       console.error('Loading pairing link failed:', error);
       setState({ status: 'error' });
@@ -151,8 +160,18 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
       toast.error(t('Uitnodiging maken lukte niet. Probeer het opnieuw.'));
       return;
     }
+    laadRonde.current += 1;
     setState({ status: 'ready', shareCode: data.share_code });
   };
+
+  // Eén poging; lukt het niet, dan staat de knop "Iemand uitnodigen" er gewoon.
+  const geprobeerd = useRef(false);
+  const nieuweUitnodiging = open && meteenUitnodigen && !lid && plus && state.status === 'ready' && !state.shareCode;
+  useEffect(() => {
+    if (!nieuweUitnodiging || geprobeerd.current) return;
+    geprobeerd.current = true;
+    void createLink();
+  });
 
   const copyLink = async (shareCode: string) => {
     try {
@@ -435,7 +454,7 @@ const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
             </Button>
           )}
 
-          {aanbod && <PlusAanbod voor="club" />}
+          {aanbod && <PlusAanbod voor="club" beginPlan={beginPlan} />}
 
           {!lid && state.status === 'ready' && state.shareCode && (
             <section aria-labelledby="club-uitnodigen" className="space-y-3 rounded-[14px] border border-border bg-card p-3">
