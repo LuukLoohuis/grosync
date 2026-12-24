@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { taal } from '@/lib/i18n';
 
-const HERZIEN = '23 december 2026';
+const HERZIEN = '24 december 2026';
 const MAIL = 'info.couplecart@gmail.com';
 
 interface Deel {
@@ -53,8 +53,8 @@ const DELEN: Record<string, Deel> = {
           bonus bij Albert Heijn. De gratis versie kent een maandelijkse grens per huishouden voor het
           ophalen van recepten, het scannen van je kast en het vullen van je karretje bij Albert Heijn;
           CoupleCart Plus haalt die grens weg voor het account dat Plus afneemt; andere leden van
-          dezelfde Cart Club houden de gratis versie. Een Cart Club starten kan alleen met Plus;
-          meedoen met een bestaande club is gratis.
+          dezelfde Cart Club houden de gratis versie. Een Cart Club starten en
+          eraan meedoen is gratis.
         </P>
 
         <H2>Prijzen en betalen</H2>

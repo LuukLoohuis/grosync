@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { Check, Loader2, RotateCw, UserPlus } from 'lucide-react';
+import { Check, RotateCw } from 'lucide-react';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { PlusMerk } from '@/components/PlusMerk';
@@ -15,11 +15,9 @@ interface PlusWelkomProps {
   /** Staat Plus al aan? 'traag' als Stripe het na een halve minuut nog niet gemeld heeft. */
   status: 'klaar' | 'wacht' | 'traag';
   onOpnieuw: () => void;
-  /** Alleen voor wie Plus nam om iemand uit te nodigen: dan is dat de volgende stap. */
-  onUitnodigen?: () => void;
 }
 
-const PlusWelkom = ({ open, onOpenChange, status, onOpnieuw, onUitnodigen }: PlusWelkomProps) => (
+const PlusWelkom = ({ open, onOpenChange, status, onOpnieuw }: PlusWelkomProps) => (
   <Sheet open={open} onOpenChange={onOpenChange}>
     <SheetContent side="bottom" className="mx-auto max-h-[85vh] [@supports(height:100dvh)]:max-h-[85dvh] max-w-lg overflow-y-auto rounded-t-[20px]">
       <SheetHeader className="items-center pt-2 text-center">
@@ -35,11 +33,9 @@ const PlusWelkom = ({ open, onOpenChange, status, onOpnieuw, onUitnodigen }: Plu
         </span>
         <SheetTitle className="font-display text-2xl">{t('Welkom bij Plus')}</SheetTitle>
         <SheetDescription className="max-w-[30ch]">
-          {onUitnodigen
-            ? t('Nog één stap: haal je partner erbij. Meedoen is gratis.')
-            : status === 'klaar'
-              ? t('Alles staat voor je open. Fijn dat je CoupleCart steunt.')
-              : t('Je betaling is gelukt. We zetten alles voor je klaar.')}
+          {status === 'klaar'
+            ? t('Alles staat voor je open. Fijn dat je CoupleCart steunt.')
+            : t('Je betaling is gelukt. We zetten alles voor je klaar.')}
         </SheetDescription>
       </SheetHeader>
 
@@ -64,21 +60,9 @@ const PlusWelkom = ({ open, onOpenChange, status, onOpnieuw, onUitnodigen }: Plu
         </Button>
       )}
 
-      {onUitnodigen ? (
-        <>
-          <Button className="mt-4 min-h-[52px] w-full gap-2 text-base" onClick={onUitnodigen} disabled={status !== 'klaar'}>
-            {status === 'wacht' ? <Loader2 className="h-5 w-5 animate-spin" /> : <UserPlus className="h-5 w-5" />}
-            {t('Nodig je partner uit')}
-          </Button>
-          <Button variant="ghost" className="mt-1 min-h-11 w-full" onClick={() => onOpenChange(false)}>
-            {t('Later')}
-          </Button>
-        </>
-      ) : (
-        <Button className="mt-4 min-h-[52px] w-full text-base" onClick={() => onOpenChange(false)}>
-          {t('Aan de slag')}
-        </Button>
-      )}
+      <Button className="mt-4 min-h-[52px] w-full text-base" onClick={() => onOpenChange(false)}>
+        {t('Aan de slag')}
+      </Button>
     </SheetContent>
   </Sheet>
 );

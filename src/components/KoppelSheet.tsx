@@ -10,19 +10,13 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { useAppContext } from '@/contexts/AppContext';
-import PlusAanbod from '@/components/PlusAanbod';
 import { supabase } from '@/integrations/supabase/client';
 import { t } from '@/lib/i18n';
-import type { PlusPlan } from '@/services/plusApi';
 import { clubUrl, initialen, leesCode, toonCode } from '@/lib/cartClub';
 
 interface KoppelSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Het plan dat al gekozen was vóór de accountstap. */
-  beginPlan?: PlusPlan;
-  /** Net Plus genomen om iemand uit te nodigen: maak de uitnodiging meteen. */
-  meteenUitnodigen?: boolean;
 }
 
 type LinkState =
@@ -56,8 +50,8 @@ const AVATAR = [
  * kast, favorieten en weekplan. Uitstappen kan altijd; wat de club samen deed
  * blijft bij de oprichter.
  */
-const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }: KoppelSheetProps) => {
-  const { groceryItems, selfId, household, plus, refreshEntitlements } = useAppContext();
+const KoppelSheet = ({ open, onOpenChange }: KoppelSheetProps) => {
+  const { groceryItems, selfId, household } = useAppContext();
   const [state, setState] = useState<LinkState>({ status: 'loading' });
   const [leden, setLeden] = useState<Lid[] | null>(null);
   const [aanvragen, setAanvragen] = useState<Aanvraag[]>([]);
@@ -150,12 +144,6 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
       .select('share_code')
       .single();
     setBusy(false);
-    if (error?.code === '42501') {
-      // De server zegt nee: geen Plus (meer). Laat het aanbod zien in plaats van een fout.
-      toast.error(t('Een Cart Club starten hoort bij Plus'));
-      void refreshEntitlements();
-      return;
-    }
     if (error || !data) {
       toast.error(t('Uitnodiging maken lukte niet. Probeer het opnieuw.'));
       return;
@@ -163,15 +151,6 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
     laadRonde.current += 1;
     setState({ status: 'ready', shareCode: data.share_code });
   };
-
-  // Eén poging; lukt het niet, dan staat de knop "Iemand uitnodigen" er gewoon.
-  const geprobeerd = useRef(false);
-  const nieuweUitnodiging = open && meteenUitnodigen && !lid && plus && state.status === 'ready' && !state.shareCode;
-  useEffect(() => {
-    if (!nieuweUitnodiging || geprobeerd.current) return;
-    geprobeerd.current = true;
-    void createLink();
-  });
 
   const copyLink = async (shareCode: string) => {
     try {
@@ -320,12 +299,10 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
   );
 
   const ledenAantal = leden?.length ?? 0;
-  // Zonder Plus en zonder eigen uitnodiging: hier verkoopt het vel wat samen delen oplevert.
-  const aanbod = !lid && !plus && state.status === 'ready' && !state.shareCode;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      {/* Focus op het vel zelf: anders springt hij naar het codeveld en schuift het toetsenbord over het aanbod. */}
+      {/* Focus op het vel zelf: anders springt hij naar het codeveld en schuift het toetsenbord over het vel. */}
       <SheetContent
         side="bottom"
         onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}
@@ -333,12 +310,10 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
       >
         <SheetHeader className="px-5 pb-3 pt-5 pr-14 text-left">
           <SheetTitle className="flex items-center gap-2 font-display text-xl">
-            <Users className="h-5 w-5 text-primary" aria-hidden="true" /> {aanbod ? t('Samen één lijst') : t('Cart Club')}
+            <Users className="h-5 w-5 text-primary" aria-hidden="true" /> {t('Cart Club')}
           </SheetTitle>
           <SheetDescription>
-            {aanbod
-              ? t('Start een Cart Club. Eén van jullie neemt Plus, de rest doet gratis mee.')
-              : t('Haal je partner, huisgenoten of het hele gezin erbij. Iedereen in de club ziet en bewerkt alles: lijst, recepten, kast, favorieten en weekplan.')}
+            {t('Haal je partner, huisgenoten of het hele gezin erbij. Iedereen in de club ziet en bewerkt alles: lijst, recepten, kast, favorieten en weekplan.')}
           </SheetDescription>
         </SheetHeader>
 
@@ -447,14 +422,12 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
             </p>
           )}
 
-          {!lid && state.status === 'ready' && !state.shareCode && plus && (
+          {!lid && state.status === 'ready' && !state.shareCode && (
             <Button className="min-h-11 w-full gap-2" onClick={createLink} disabled={busy}>
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
               {t('Iemand uitnodigen')}
             </Button>
           )}
-
-          {aanbod && <PlusAanbod voor="club" beginPlan={beginPlan} />}
 
           {!lid && state.status === 'ready' && state.shareCode && (
             <section aria-labelledby="club-uitnodigen" className="space-y-3 rounded-[14px] border border-border bg-card p-3">
@@ -507,7 +480,7 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
 
           {!lid && ledenAantal <= 1 && (
             <form onSubmit={gebruikCode} className="space-y-2 border-t border-border pt-4" noValidate>
-              <label htmlFor="club-code" className="text-sm font-medium text-foreground">{aanbod ? t('Code gekregen? Instappen is gratis') : t('Heb je een code gekregen?')}</label>
+              <label htmlFor="club-code" className="text-sm font-medium text-foreground">{t('Heb je een code gekregen?')}</label>
               <div className="flex gap-2">
                 <Input
                   id="club-code"
@@ -529,7 +502,7 @@ const KoppelSheet = ({ open, onOpenChange, beginPlan, meteenUitnodigen = false }
             </form>
           )}
           <div className="space-y-2 border-t border-border pt-4">
-            <p className="text-sm font-medium text-foreground">{aanbod ? t('Liever niet? Stuur je lijst zelf') : t("Of stuur de lijst zelf")}</p>
+            <p className="text-sm font-medium text-foreground">{t("Of stuur de lijst zelf")}</p>
             <div className="grid grid-cols-2 gap-2">
               <Button variant="outline" className="min-h-11 gap-2" onClick={shareWhatsApp}>
                 <MessageCircle className="h-4 w-4" /> {t("Via WhatsApp")}

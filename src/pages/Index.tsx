@@ -10,10 +10,6 @@ import { toast } from 'sonner';
 import { useScrollTabBar } from '@/hooks/useScrollTabBar';
 import { PENDING_IMPORT_KEY } from '@/lib/recipeImport';
 import { lazyPart, preloadWhenIdle } from '@/lib/lazyPart';
-import { isGast } from '@/lib/accountUpgrade';
-import { neemClubIntentie, wisClubIntentie } from '@/lib/clubIntentie';
-import { useAuth } from '@/hooks/useAuth';
-import type { PlusPlan } from '@/services/plusApi';
 import { t } from '@/lib/i18n';
 
 // "Vandaag" opens first; the other tabs load on demand, each in its own chunk.
@@ -22,7 +18,6 @@ const RecipeList = lazyPart(() => import('@/components/RecipeList'));
 const BonusChef = lazyPart(() => import('@/components/BonusChef'));
 const PantryScreen = lazyPart(() => import('@/components/PantryScreen'));
 const PlusWelkom = lazyPart(() => import('@/components/PlusWelkom'));
-const KoppelSheet = lazyPart(() => import('@/components/KoppelSheet'));
 
 // Stripe meldt een betaling via de webhook; zo vaak en zo lang kijken we of Plus al aanstaat.
 const PLUS_POLL_MS = 2_000;
@@ -48,12 +43,8 @@ const TABS: { key: AppTab; label: string; icon: LucideIcon }[] = [
 const Index = () => {
   const [tab, setTab] = useState<AppTab>('today');
   const [welkomOpen, setWelkomOpen] = useState(false);
-  // Na betalen vanuit de Cart Club eindigt het welkom bij uitnodigen.
-  const [welkomClub, setWelkomClub] = useState(false);
   const [wachtOpPlus, setWachtOpPlus] = useState(false);
-  const [club, setClub] = useState<{ open: boolean; plan?: PlusPlan; uitnodigen?: boolean }>({ open: false });
-  const { session } = useAuth();
-  const { groceryItems, plus: heeftPlus, selfId, refreshEntitlements } = useAppContext();
+  const { groceryItems, plus: heeftPlus, refreshEntitlements } = useAppContext();
   const uncheckedCount = groceryItems.filter((i) => !i.checked).length;
   const [searchParams, setSearchParams] = useSearchParams();
   const [pendingImport, setPendingImport] = useState<string | null>(null);
@@ -135,14 +126,12 @@ const Index = () => {
     if (!plus) return;
     setSearchParams({}, { replace: true });
     if (plus === 'gelukt') {
-      if (neemClubIntentie(selfId, 'betaling')) setWelkomClub(true);
       setWelkomOpen(true);
       setWachtOpPlus(true);
     } else {
-      wisClubIntentie();
       toast(t("Betaling afgebroken"), { description: t("Er is niets afgeschreven.") });
     }
-  }, [searchParams, setSearchParams, selfId]);
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!wachtOpPlus || heeftPlus) return;
@@ -150,18 +139,6 @@ const Index = () => {
     const stop = window.setTimeout(() => setWachtOpPlus(false), PLUS_WACHT_MS);
     return () => { window.clearInterval(kijk); window.clearTimeout(stop); };
   }, [wachtOpPlus, heeftPlus, refreshEntitlements]);
-
-  // Terug van de bevestigingsmail: je was een Cart Club aan het starten, dus daar ga je verder.
-  // Alleen bij het openen van de app; maak je het account af met het vel open, dan sta je er al.
-  // useAuth kent de sessie pas na de eerste render; beslis één keer, zodra hij er is.
-  const bijStartBekeken = useRef(false);
-  useEffect(() => {
-    if (!session || bijStartBekeken.current) return;
-    bijStartBekeken.current = true;
-    if (isGast(session.user)) return;
-    const plan = neemClubIntentie(session.user.id, 'account');
-    if (plan) setClub({ open: true, plan });
-  }, [session]);
 
   // Een tik op een pushmelding: #/?tab=list als de app dicht was, anders een
   // bericht van de service worker aan de open app.
@@ -290,15 +267,6 @@ const Index = () => {
           onOpenChange={setWelkomOpen}
           status={heeftPlus ? 'klaar' : wachtOpPlus ? 'wacht' : 'traag'}
           onOpnieuw={() => { setWachtOpPlus(true); void refreshEntitlements(); }}
-          onUitnodigen={welkomClub ? () => { setWelkomOpen(false); setClub({ open: true, uitnodigen: true }); } : undefined}
-        />
-      </LazySheet>
-      <LazySheet open={club.open} onClose={() => setClub({ open: false })}>
-        <KoppelSheet
-          open={club.open}
-          onOpenChange={(open) => setClub((huidig) => ({ ...huidig, open }))}
-          beginPlan={club.plan}
-          meteenUitnodigen={club.uitnodigen}
         />
       </LazySheet>
     </div>

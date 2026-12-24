@@ -1,4 +1,4 @@
-import { Camera, ChefHat, Lightbulb, Link2, Salad, ShoppingBasket, Users, type LucideIcon } from 'lucide-react';
+import { Camera, ChefHat, Lightbulb, Link2, Salad, ShoppingBasket, type LucideIcon } from 'lucide-react';
 import { t } from '@/lib/i18n';
 
 export interface PlusGroep {
@@ -6,7 +6,7 @@ export interface PlusGroep {
   perks: { icon: LucideIcon; text: string }[];
 }
 
-// In drie groepjes, zodat je in één blik ziet wat erbij komt in plaats van vijf keer "onbeperkt".
+// In groepjes, zodat je in één blik ziet wat erbij komt in plaats van vijf keer "onbeperkt".
 // Eén lijst voor het aanbod, het welkom na betalen en "Jouw Plus".
 export const PLUS_GROEPEN: PlusGroep[] = [
   {
@@ -24,9 +24,5 @@ export const PLUS_GROEPEN: PlusGroep[] = [
       { icon: Lightbulb, text: t('Wat je kunt koken met wat je hebt') },
       { icon: Salad, text: t('Voedingswaarden per recept') },
     ],
-  },
-  {
-    kop: t('Samen'),
-    perks: [{ icon: Users, text: t('Een Cart Club starten en anderen uitnodigen') }],
   },
 ];
