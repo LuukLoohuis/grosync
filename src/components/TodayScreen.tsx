@@ -139,12 +139,10 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
     <div>
       <section className="bg-primary px-[22px] pb-[18px] pt-4 text-primary-foreground dark:bg-primary-deep dark:text-foreground">
         <div className="flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-xs font-semibold text-primary-muted">{datumLabel()}</p>
-            <h1 className="mt-0.5 font-display text-[1.75rem] font-bold leading-[1.05] tracking-[-0.02em]">{groet}</h1>
-          </div>
+          <p className="min-w-0 text-xs font-semibold text-primary-muted">{datumLabel()}</p>
           <HeaderActions onDark />
         </div>
+        <h1 className="font-display text-[1.75rem] font-bold leading-[1.05] tracking-[-0.02em]">{groet}</h1>
 
         {/* Er staat iets gepland: dat is het antwoord op "wat eten we". */}
         {dinner && (
