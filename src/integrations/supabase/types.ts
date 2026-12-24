@@ -558,6 +558,10 @@ export type Database = {
       admin_meldingen_gelezen: { Args: Record<string, never>; Returns: number }
       admin_overview: { Args: Record<string, never>; Returns: Json }
       admin_set_plus: { Args: { _user: string; _on: boolean; _note?: string | null }; Returns: boolean }
+      admin_trechter: {
+        Args: { _dagen?: number }
+        Returns: { account: number; bron: string; gestart: number; partner: number; plus: number; uitnodiging: number }[]
+      }
       admin_usage: {
         Args: { _months?: number }
         Returns: { acties: number; feature: string; gebruikers: number; period: string }[]

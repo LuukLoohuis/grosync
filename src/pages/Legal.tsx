@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { taal } from '@/lib/i18n';
 
-const HERZIEN = '26 oktober 2026';
+const HERZIEN = '23 december 2026';
 const MAIL = 'info.couplecart@gmail.com';
 
 interface Deel {
@@ -126,14 +126,16 @@ const DELEN: Record<string, Deel> = {
             'Je e-mailadres, of alleen een anoniem account als je zonder account verdergaat.',
             'Je boodschappenlijst, recepten, voorraad, favorieten en wat je afvinkt.',
             'Hoe vaak je recepten ophaalt en je kast scant, om de maandelijkse grens bij te houden.',
+            'Via welke link je bij ons begon, zoals die in ons TikTok-profiel.',
             'Bij een abonnement: je klantnummer bij Stripe. Betaalgegevens blijven bij Stripe.',
           ]}
         />
 
         <H2>Waarom</H2>
         <P>
-          Om de app te laten werken, om de gratis grens eerlijk toe te passen, en om een betaling te
-          kunnen koppelen aan je account. We verkopen niets door en we volgen je niet over andere sites.
+          Om de app te laten werken, om de gratis grens eerlijk toe te passen, om een betaling te
+          kunnen koppelen aan je account, en om te zien welke van onze eigen kanalen nieuwe gebruikers
+          opleveren. We verkopen niets door en we volgen je niet over andere sites.
         </P>
 
         <H2>Foto's van je kast</H2>

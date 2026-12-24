@@ -47,6 +47,8 @@ interface AdminUser {
 
 interface UsageRow { period: string; feature: string; acties: number; gebruikers: number }
 
+interface TrechterRij { bron: string; gestart: number; account: number; uitnodiging: number; partner: number; plus: number }
+
 interface AiSettings { provider: string; text_model: string; scan_model: string }
 
 /** Wat je kunt kiezen. De sleutels zelf staan in Supabase, niet hier. */
@@ -83,6 +85,7 @@ const Admin = () => {
   const meldingen = useAdminMeldingen(isAdmin);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [usage, setUsage] = useState<UsageRow[]>([]);
+  const [trechter, setTrechter] = useState<TrechterRij[]>([]);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -92,17 +95,20 @@ const Admin = () => {
   const load = useCallback(async () => {
     setLoading(true);
     void vernieuw();
-    const [kpi, months, people, settings] = await Promise.all([
+    const [kpi, months, funnel, people, settings] = await Promise.all([
       supabase.rpc('admin_overview'),
       supabase.rpc('admin_usage', { _months: 6 }),
+      supabase.rpc('admin_trechter', { _dagen: 30 }),
       supabase.rpc('admin_users', { _search: search.trim() || null, _limit: 50 }),
       supabase.from('app_settings').select('value').eq('key', 'ai').maybeSingle(),
     ]);
     const stored = settings.data?.value as unknown as AiSettings | undefined;
     if (stored) setAi({ provider: stored.provider ?? '', text_model: stored.text_model ?? '', scan_model: stored.scan_model ?? '' });
     if (kpi.error) toast.error(kpi.error.message);
+    if (funnel.error) toast.error(funnel.error.message);
     setOverview((kpi.data as unknown as Overview) ?? null);
     setUsage((months.data as UsageRow[]) ?? []);
+    setTrechter((funnel.data as TrechterRij[]) ?? []);
     setUsers((people.data as AdminUser[]) ?? []);
     setLoading(false);
   }, [search, vernieuw]);
@@ -243,6 +249,38 @@ const Admin = () => {
               </div>
             </section>
           </>
+        )}
+
+        {trechter.length > 0 && (
+          <section>
+            <h2 className="mb-2 font-display text-[0.9375rem] font-bold text-foreground">Begonnen in de laatste 30 dagen, per bron</h2>
+            <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border text-left text-xs text-muted-foreground">
+                    <th className="px-3 py-2 font-medium">Bron</th>
+                    <th className="px-3 py-2 text-right font-medium">Gestart</th>
+                    <th className="px-3 py-2 text-right font-medium">Account</th>
+                    <th className="px-3 py-2 text-right font-medium">Uitnodiging</th>
+                    <th className="px-3 py-2 text-right font-medium">Partner erbij</th>
+                    <th className="px-3 py-2 text-right font-medium">Plus</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {trechter.map((row) => (
+                    <tr key={row.bron} className="border-b border-border/60 last:border-0">
+                      <td className="px-3 py-2">{row.bron}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.gestart}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.account}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.uitnodiging}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.partner}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.plus}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
         )}
 
         {usage.length > 0 && (

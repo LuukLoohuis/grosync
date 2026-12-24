@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
 import InstallTip from '@/components/InstallTip';
 import { authFoutmelding } from '@/lib/authFout';
+import { leesBron } from '@/lib/herkomst';
 import { useTurnstile } from '@/hooks/useTurnstile';
 import { t } from '@/lib/i18n';
 
@@ -82,7 +83,7 @@ const handleGoogleLogin = async () => {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { emailRedirectTo: window.location.origin, captchaToken },
+          options: { emailRedirectTo: window.location.origin, captchaToken, data: { bron: leesBron() } },
         });
         if (error) throw error;
         // With email confirmation on, Supabase answers an address that already has an account
@@ -324,7 +325,7 @@ const handleGoogleLogin = async () => {
             onClick={async () => {
               setLoading(true);
               const captchaToken = await captcha.neemToken();
-              const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken } });
+              const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken, data: { bron: leesBron() } } });
               captcha.reset();
               if (error) {
                 toast.error(error.code === 'captcha_failed'
