@@ -14,6 +14,7 @@ import { Wegvinken, useWegvinken } from '@/components/CheckOff';
 import { toastWithUndo } from '@/lib/undoableDelete';
 import { deelTekst, lijstAlsTekst } from '@/lib/lijstTekst';
 import GroceryItemSheet from '@/components/GroceryItemSheet';
+import LeegmaakSheet from '@/components/LeegmaakSheet';
 import ShoppingMode from '@/components/ShoppingMode';
 import SnelInvoer from '@/components/SnelInvoer';
 import { voorWinkel, winkelsOpLijst, zelfdeWinkel, zonderWinkel } from '@/lib/winkels';
@@ -94,6 +95,7 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
   const [vergelijken, setVergelijken] = useState(false);
   const [showChecked, setShowChecked] = useState(false);
   // null: de zoekbalk is dicht.
+  const [leegmaken, setLeegmaken] = useState(false);
   const [zoek, setZoek] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [barHeight, setBarHeight] = useState(0);
@@ -361,9 +363,9 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 className="min-h-11 cursor-pointer gap-2 text-destructive focus:text-destructive"
-                onSelect={() => { void clearAllItems(); }}
+                onSelect={() => setLeegmaken(true)}
               >
-                <Trash2 className="h-4 w-4" /> {t("Lijst leegmaken")}
+                <Trash2 className="h-4 w-4" /> {t("Lijst leegmaken…")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -502,7 +504,7 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
       {/* Wat in de kar ligt, op één regel. Openklappen als je iets terug wil. */}
       {!zoekt && checked.length > 0 && (
         <div className="space-y-2">
-          <div className="flex items-center gap-2 rounded-[14px] border border-border bg-muted/40 px-3">
+          <div className="flex items-center gap-2 rounded-[14px] border border-border bg-muted/40 pl-3 pr-1">
             <button
               type="button"
               onClick={() => setShowChecked((open) => !open)}
@@ -515,6 +517,8 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-150 ease-smooth ${showChecked ? 'rotate-180' : ''}`} />
             </button>
           </div>
+            <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border-strong" />
+            <Button variant="ghost" size="sm" className="shrink-0" onClick={clearCheckedItems}>{t("Opruimen")}</Button>
 
           {showChecked && (
             <>
@@ -539,16 +543,13 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
                   </button>
                 </div>
               ))}
-              <button onClick={clearCheckedItems} className="flex min-h-11 items-center gap-1 text-sm text-destructive hover:underline">
-                <Trash2 className="h-3.5 w-3.5" /> {t("Alles uit de kar weghalen")}
-              </button>
             </>
           )}
         </div>
       )}
 
       {shopping && (
-        <ShoppingMode items={groceryItems} weg={weg} onCheck={checkOff} onClose={() => setShopping(false)} startWinkel={actieveWinkel} />
+        <ShoppingMode items={groceryItems} weg={weg} onCheck={checkOff} onOpruimen={clearCheckedItems} onClose={() => setShopping(false)} startWinkel={actieveWinkel} />
       )}
 
       <GroceryItemSheet
@@ -558,6 +559,14 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
         onPickProduct={(id) => setProductItemId(id)}
       />
       <AhProductSheet item={productItem} onClose={() => setProductItemId(null)} />
+      <LeegmaakSheet
+        open={leegmaken}
+        onClose={() => setLeegmaken(false)}
+        teHalen={unchecked.length}
+        inKar={checked.length}
+        onOpruimen={clearCheckedItems}
+        onAlles={() => { void clearAllItems(); }}
+      />
       <PlusSheet feature={overLimit ? 'mandje' : null} onClose={() => setOverLimit(false)} />
       {PRIJSVERGELIJK_AAN && (
         <PrijsVergelijkSheet

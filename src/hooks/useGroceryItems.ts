@@ -26,6 +26,7 @@ const toGroceryItem = (row: GroceryRow): GroceryItem => ({
   note: row.note ?? null,
   photo: row.photo ?? null,
   store: row.store ?? null,
+  createdAt: row.created_at,
   ahProduct: row.ah_product_id
     ? {
         id: row.ah_product_id,
@@ -104,7 +105,34 @@ const rowToItem = (row: GroceryInsert): GroceryItem => ({
   store: row.store ?? null,
   note: row.note ?? null,
   photo: row.photo ?? null,
+  createdAt: row.created_at,
 });
+
+const ahKolommen = ({ price, priceBefore, priceCheckedAt, ahProduct }: GroceryItem) => ({
+  price: price ?? null,
+  price_before: priceBefore ?? null,
+  price_checked_at: priceCheckedAt ?? null,
+  ah_product_id: ahProduct?.id ?? null,
+  ah_product_title: ahProduct?.title ?? null,
+  ah_unit_size: ahProduct?.unitSize ?? null,
+  ah_quantity: ahProduct?.quantity ?? null,
+  ah_image_url: ahProduct?.imageUrl ?? null,
+  ah_is_bonus: ahProduct?.isBonus ?? null,
+  ah_category: ahProduct?.category ?? null,
+  ...(ANDERE_WINKELS_AAN ? { product_store: ahProduct?.store ?? null, product_url: ahProduct?.url ?? null } : {}),
+});
+
+/** Al verwijderde boodschappen opnieuw opslaan zoals ze waren, met dezelfde id en plek. */
+const zetRijenTerug = async (userId: string, items: GroceryItem[]) => {
+  const rows = items.map((item) => ({
+    ...newRow(userId, item.name, item.fromRecipe, item),
+    ...ahKolommen(item),
+    id: item.id,
+    checked: item.checked,
+    ...(item.createdAt ? { created_at: item.createdAt } : {}),
+  }));
+  if (!(await saveGroceryChange({ kind: 'insert', rows }))) throw new Error('Restore refused');
+};
 
 // Kept changes laid over a list from the server, so they do not flicker away before they are sent.
 const withPendingChanges = (items: GroceryItem[], changes: GroceryChange[], userId: string): GroceryItem[] =>
@@ -291,7 +319,7 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
   const removeGroceryItem = useCallback((id: string) => {
     const index = groceryItems.findIndex((i) => i.id === id);
     const item = groceryItems[index];
-    if (!item) return;
+    if (!item || !userId) return;
     deleteWithUndo({
       message: t('“{0}” verwijderd', [item.name]),
       remove: () => setGroceryItems((prev) => prev.filter((i) => i.id !== id)),
@@ -301,8 +329,9 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
       commit: async () => {
         if (!(await saveGroceryChange({ kind: 'delete', ids: [id] }))) throw new Error('Delete refused');
       },
+      terugzetten: () => zetRijenTerug(userId, [item]),
     });
-  }, [groceryItems]);
+  }, [userId, groceryItems]);
 
   const clearCheckedItems = useCallback(() => {
     if (!userId) return;
@@ -311,13 +340,15 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
     const checkedIds = checkedItems.map((i) => i.id);
     deleteWithUndo({
       message: checkedItems.length === 1
-        ? `“${checkedItems[0].name}” weggehaald`
-        : `${checkedItems.length} afgevinkte boodschappen weggehaald`,
+        ? t('“{0}” opgeruimd', [checkedItems[0].name])
+        : t('{0} boodschappen opgeruimd', [checkedItems.length]),
+      veel: true,
       remove: () => setGroceryItems((prev) => prev.filter((i) => !checkedIds.includes(i.id))),
       restore: () => setGroceryItems((prev) => [...prev, ...checkedItems.filter((c) => !prev.some((i) => i.id === c.id))]),
       commit: async () => {
         if (!(await saveGroceryChange({ kind: 'delete', ids: checkedIds }))) throw new Error('Delete refused');
       },
+      terugzetten: () => zetRijenTerug(userId, checkedItems),
     });
   }, [userId, groceryItems]);
 
@@ -329,12 +360,14 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
     if (ids.length === 0) return;
     deleteWithUndo({
       message: ids.length === 1 ? t('“{0}” verwijderd', [cleared[0].name]) : t('Lijst leeggemaakt, {0} boodschappen weg', [ids.length]),
+      veel: true,
       remove: () => setGroceryItems((prev) => prev.filter((i) => !ids.includes(i.id))),
       // Wat er intussen bij kwam blijft staan; de oude lijst komt ervoor terug.
       restore: () => setGroceryItems((prev) => [...cleared.filter((c) => !prev.some((i) => i.id === c.id)), ...prev]),
       commit: async () => {
         if (!(await saveGroceryChange({ kind: 'delete', ids }))) throw new Error('Delete refused');
       },
+      terugzetten: () => zetRijenTerug(userId, cleared),
     });
   }, [userId, groceryItems]);
 
@@ -420,6 +453,12 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
         if (!(await saveGroceryChange({ kind: 'delete', ids: idsToDelete }))) throw new Error('Delete refused');
         for (const upd of updates) {
           await saveGroceryChange({ kind: 'update', ids: [upd.id], patch: { name: upd.name, ...CLEARED_AH_MATCH } });
+        }
+      },
+      terugzetten: async () => {
+        await zetRijenTerug(userId, before.filter((i) => idsToDelete.includes(i.id)));
+        for (const item of before.filter((i) => updates.some((u) => u.id === i.id))) {
+          await saveGroceryChange({ kind: 'update', ids: [item.id], patch: { name: item.name, ...ahKolommen(item) } });
         }
       },
     });

@@ -16,6 +16,8 @@ export interface GroceryItem {
   photo?: string | null;
   /** Waar je het haalt ("Kruidvat"); leeg = maakt niet uit, overal. */
   store?: string | null;
+  /** Bepaalt de plek in de lijst, ook als de boodschap wordt teruggezet. */
+  createdAt?: string;
 }
 
 export interface AhProduct {

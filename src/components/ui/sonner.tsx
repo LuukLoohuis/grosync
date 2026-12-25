@@ -12,6 +12,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       // Opzij en omlaag wegvegen; standaard mag bij bottom-center alleen omlaag.
       swipeDirections={["left", "right", "bottom"]}
+      // Een melding wacht tot je terug bent, zodat "Ongedaan maken" er nog staat na het vergrendelen.
+      pauseWhenPageIsHidden
       className="toaster group"
       toastOptions={{
         classNames: {
