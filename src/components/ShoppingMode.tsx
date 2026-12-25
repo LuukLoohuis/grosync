@@ -33,6 +33,8 @@ interface ShoppingModeProps {
   /** Regels die net zijn afgevinkt en nog dichtklappen. */
   weg: ReadonlySet<string>;
   onCheck: (item: GroceryItem) => void;
+  /** Haalt alles wat in de kar ligt van de lijst. */
+  onOpruimen: () => void;
   onClose: () => void;
   /** Gekozen op de lijst; anders de winkel van de vorige keer. */
   startWinkel?: string | null;
@@ -43,7 +45,7 @@ interface ShoppingModeProps {
  * scherm blijft aan zolang je bezig bent, want je loopt met je telefoon in je
  * hand door de winkel.
  */
-const ShoppingMode = ({ items, weg, onCheck, onClose, startWinkel }: ShoppingModeProps) => {
+const ShoppingMode = ({ items, weg, onCheck, onOpruimen, onClose, startWinkel }: ShoppingModeProps) => {
   const [index, setIndex] = useState(0);
 
   // Eén lijst, meerdere winkels: in de Kruidvat zie je wat daar hoort plus
@@ -234,12 +236,13 @@ const ShoppingMode = ({ items, weg, onCheck, onClose, startWinkel }: ShoppingMod
                 </span>
               </span>
               <p className="mt-3 font-display text-lg font-bold text-foreground">{t("Niets meer te halen")}</p>
-              {elders > 0 && (
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {elders === 1 ? t("Nog 1 boodschap voor een andere winkel.") : t("Nog {0} boodschappen voor andere winkels.", [elders])}
-                </p>
-              )}
-              <Button className="mt-4 min-h-12 w-full" onClick={onClose}>{t("Terug naar je lijst")}</Button>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {elders === 0
+                  ? t("Haal wat in de kar ligt van je lijst, dan begin je de volgende keer schoon.")
+                  : elders === 1 ? t("Nog 1 boodschap voor een andere winkel.") : t("Nog {0} boodschappen voor andere winkels.", [elders])}
+              </p>
+              <Button className="mt-4 min-h-12 w-full" onClick={() => { onOpruimen(); onClose(); }}>{t("Opruimen en klaar")}</Button>
+              <Button variant="outline" className="mt-2 min-h-12 w-full" onClick={onClose}>{t("Laten staan")}</Button>
             </div>
           )}
 
