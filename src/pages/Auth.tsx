@@ -10,6 +10,7 @@ import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
 import InstallTip from '@/components/InstallTip';
 import { authFoutmelding } from '@/lib/authFout';
+import { telBezoek } from '@/lib/bezoek';
 import { leesBron } from '@/lib/herkomst';
 import { useTurnstile } from '@/hooks/useTurnstile';
 import { t } from '@/lib/i18n';
@@ -43,6 +44,7 @@ const Auth = () => {
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) navigate('/', { replace: true });
+      else void telBezoek();
     });
 
     return () => subscription.unsubscribe();
@@ -163,12 +165,49 @@ const handleGoogleLogin = async () => {
         {!vergeten && (
           <div className="mt-5 text-center">
             <h1 className="font-display text-2xl font-bold text-foreground">
-              {isSignUp ? t('Maak je account') : t('Samen boodschappen doen')}
+              {isSignUp ? t('Maak je account') : t('Samen één boodschappenlijst')}
             </h1>
             <p className="mx-auto mt-1.5 max-w-[19rem] text-[0.9375rem] leading-[1.45] text-muted-foreground">
-              {t('Eén lijst voor jullie samen. Wat de een toevoegt, ziet de ander meteen.')}
+              {t('Wat de een toevoegt, ziet de ander meteen.')}
             </p>
           </div>
+        )}
+
+        {modus === 'inloggen' && (
+          <div className="mt-6">
+            <Button
+              type="button"
+              className="min-h-[52px] w-full"
+              onClick={async () => {
+                setLoading(true);
+                const captchaToken = await captcha.neemToken();
+                const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken, data: { bron: leesBron() } } });
+                captcha.reset();
+                if (error) {
+                  toast.error(error.code === 'captcha_failed'
+                    ? t(authFoutmelding(error, 'inloggen'))
+                    : t("Er ging iets mis bij het starten als gast"));
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+            >
+              {loading ? t("Even geduld…") : t("Begin je lijst zonder account")}
+            </Button>
+            <div className="mt-2 space-y-0.5 text-center text-xs text-muted-foreground">
+              <p>{t('Een account maken kan later altijd.')}</p>
+              <p>{t('Samen een lijst delen is gratis.')}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Turnstile: leeg en zonder hoogte, tenzij Cloudflare om een vinkje vraagt. Bij de
+            gastknop, zodat wie daar tikt het vinkje ook ziet. */}
+        <div ref={captcha.ref} className="mt-3 empty:hidden" />
+        {captcha.mislukt && (
+          <p role="alert" className="mt-3 text-left text-sm text-muted-foreground">
+            {t('De beveiligingscheck laadt niet. Ververs de pagina of probeer het straks opnieuw.')}
+          </p>
         )}
 
         <InstallTip className="mt-6" />
@@ -248,19 +287,11 @@ const handleGoogleLogin = async () => {
                 </button>
               </div>
             )}
-            <Button type="submit" className="min-h-12 w-full gap-2" disabled={loading}>
+            <Button type="submit" variant={modus === 'inloggen' ? 'outline' : 'default'} className="min-h-12 w-full gap-2" disabled={loading}>
               <Mail className="h-4 w-4" />
               {knopTekst}
             </Button>
           </form>
-
-          {/* Turnstile: leeg en zonder hoogte, tenzij Cloudflare om een vinkje vraagt. */}
-          <div ref={captcha.ref} className="empty:hidden" />
-          {captcha.mislukt && (
-            <p role="alert" className="text-left text-sm text-muted-foreground">
-              {t('De beveiligingscheck laadt niet. Ververs de pagina of probeer het straks opnieuw.')}
-            </p>
-          )}
 
           {fout && (
             <div className="space-y-2">
@@ -318,31 +349,6 @@ const handleGoogleLogin = async () => {
             )}
           </p>
         </div>
-
-        {!vergeten && (
-          <button
-            type="button"
-            onClick={async () => {
-              setLoading(true);
-              const captchaToken = await captcha.neemToken();
-              const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken, data: { bron: leesBron() } } });
-              captcha.reset();
-              if (error) {
-                toast.error(error.code === 'captcha_failed'
-                  ? t(authFoutmelding(error, 'inloggen'))
-                  : t("Er ging iets mis bij het starten als gast"));
-                setLoading(false);
-              }
-            }}
-            disabled={loading}
-            className="mt-6 min-h-11 w-full rounded-xl text-sm font-semibold text-foreground underline-offset-4 transition-colors hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-          >
-            {loading ? t("Even geduld…") : t("Eerst proberen zonder account")}
-          </button>
-        )}
-        {!vergeten && (
-          <p className="mt-0.5 text-center text-xs text-muted-foreground">{t('Een account maken kan later altijd.')}</p>
-        )}
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
           <a className="hover:underline" href="#/info/voorwaarden">{t("Voorwaarden")}</a>

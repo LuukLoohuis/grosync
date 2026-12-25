@@ -47,7 +47,7 @@ interface AdminUser {
 
 interface UsageRow { period: string; feature: string; acties: number; gebruikers: number }
 
-interface TrechterRij { bron: string; gestart: number; account: number; uitnodiging: number; partner: number; plus: number }
+interface TrechterRij { bron: string; bezoek: number; gestart: number; account: number; uitnodiging: number; partner: number; plus: number }
 
 interface AiSettings { provider: string; text_model: string; scan_model: string }
 
@@ -253,12 +253,13 @@ const Admin = () => {
 
         {trechter.length > 0 && (
           <section>
-            <h2 className="mb-2 font-display text-[0.9375rem] font-bold text-foreground">Begonnen in de laatste 30 dagen, per bron</h2>
+            <h2 className="mb-2 font-display text-[0.9375rem] font-bold text-foreground">Bezoek en nieuwe gebruikers in de laatste 30 dagen, per bron</h2>
             <div className="overflow-x-auto rounded-[14px] border border-border bg-card">
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-border text-left text-xs text-muted-foreground">
                     <th className="px-3 py-2 font-medium">Bron</th>
+                    <th className="px-3 py-2 text-right font-medium">Bezoek</th>
                     <th className="px-3 py-2 text-right font-medium">Gestart</th>
                     <th className="px-3 py-2 text-right font-medium">Account</th>
                     <th className="px-3 py-2 text-right font-medium">Uitnodiging</th>
@@ -270,6 +271,7 @@ const Admin = () => {
                   {trechter.map((row) => (
                     <tr key={row.bron} className="border-b border-border/60 last:border-0">
                       <td className="px-3 py-2">{row.bron}</td>
+                      <td className="px-3 py-2 text-right tabular-nums">{row.bezoek}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{row.gestart}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{row.account}</td>
                       <td className="px-3 py-2 text-right tabular-nums">{row.uitnodiging}</td>

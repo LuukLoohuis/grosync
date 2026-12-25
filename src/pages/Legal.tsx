@@ -2,7 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { taal } from '@/lib/i18n';
 
-const HERZIEN = '24 december 2026';
+const HERZIEN = '25 december 2026';
 const MAIL = 'info.couplecart@gmail.com';
 
 interface Deel {
@@ -127,6 +127,7 @@ const DELEN: Record<string, Deel> = {
             'Je boodschappenlijst, recepten, voorraad, favorieten en wat je afvinkt.',
             'Hoe vaak je recepten ophaalt en je kast scant, om de maandelijkse grens bij te houden.',
             'Via welke link je bij ons begon, zoals die in ons TikTok-profiel.',
+            'Hoe vaak ons inlogscherm per dag opent en via welke link. Dat is alleen een optelsom, zonder gegevens over jou of je toestel.',
             'Bij een abonnement: je klantnummer bij Stripe. Betaalgegevens blijven bij Stripe.',
           ]}
         />
