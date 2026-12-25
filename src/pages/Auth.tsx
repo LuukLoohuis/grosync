@@ -192,7 +192,9 @@ const handleGoogleLogin = async () => {
               }}
               disabled={loading}
             >
-              {loading ? t("Even geduld…") : t("Begin je lijst zonder account")}
+              {!loading
+                ? t("Begin je lijst zonder account")
+                : captcha.vinkjeNodig ? t("Zet eerst het vinkje hieronder") : t("Even geduld…")}
             </Button>
             <div className="mt-2 space-y-0.5 text-center text-xs text-muted-foreground">
               <p>{t('Een account maken kan later altijd.')}</p>

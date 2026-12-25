@@ -670,6 +670,7 @@ export const EN: Record<string, string> = {
   'Samen één boodschappenlijst': 'One grocery list, together',
   'Wat de een toevoegt, ziet de ander meteen.': 'What one adds, the other sees right away.',
   'Begin je lijst zonder account': 'Start your list without an account',
+  'Zet eerst het vinkje hieronder': 'Tick the box below first',
   'Een account maken kan later altijd.': 'You can always create an account later.',
   'Samen een lijst delen is gratis.': 'Sharing a list together is free.',
   'Club': 'Club',

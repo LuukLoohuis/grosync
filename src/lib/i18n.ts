@@ -1,17 +1,21 @@
 import { EN } from '@/lib/en';
+import { leesBron } from '@/lib/herkomst';
 
 export type Taal = 'nl' | 'en';
 
 const SLEUTEL = 'couplecart-taal';
 
 const lees = (): Taal => {
+  const engelseLink = typeof window !== 'undefined' && leesBron() === 'tiktok-en';
   try {
     const bewaard = localStorage.getItem(SLEUTEL);
     if (bewaard === 'en' || bewaard === 'nl') return bewaard;
+    // Bewaren: na inloggen of bij een volgend bezoek staat de bron niet meer in de link.
+    if (engelseLink) localStorage.setItem(SLEUTEL, 'en');
   } catch {
     // Geen opslag: dan de taal van de browser.
   }
-  return typeof navigator !== 'undefined' && /^en\b/i.test(navigator.language) ? 'en' : 'nl';
+  return engelseLink || (typeof navigator !== 'undefined' && /^en\b/i.test(navigator.language)) ? 'en' : 'nl';
 };
 
 // Eén keer bij het laden gelezen. Wisselen herlaadt de pagina, zodat elke tekst
