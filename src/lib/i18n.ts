@@ -15,7 +15,7 @@ const lees = (): Taal => {
   } catch {
     // Geen opslag: dan de taal van de browser.
   }
-  return engelseLink || (typeof navigator !== 'undefined' && /^en\b/i.test(navigator.language)) ? 'en' : 'nl';
+  return !engelseLink && typeof navigator !== 'undefined' && /^nl\b/i.test(navigator.language) ? 'nl' : 'en';
 };
 
 // Eén keer bij het laden gelezen. Wisselen herlaadt de pagina, zodat elke tekst

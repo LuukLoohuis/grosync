@@ -19,7 +19,7 @@ const laadTaal = async (adres: string) => {
 describe('taal', () => {
   beforeEach(() => {
     opslag.clear();
-    vi.spyOn(navigator, 'language', 'get').mockReturnValue('pl-PL');
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('nl-NL');
   });
 
   it('is Engels via de Engelse TikTok-link, ook bij een volgend bezoek', async () => {
@@ -29,6 +29,11 @@ describe('taal', () => {
 
   it('volgt bij andere links de browser', async () => {
     expect(await laadTaal('/?bron=tiktok')).toBe('nl');
+  });
+
+  it('is Engels als de browser niet Nederlands is', async () => {
+    vi.spyOn(navigator, 'language', 'get').mockReturnValue('pl-PL');
+    expect(await laadTaal('/')).toBe('en');
   });
 
   it('laat een eigen keuze voor Nederlands staan', async () => {
