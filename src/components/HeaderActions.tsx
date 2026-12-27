@@ -16,6 +16,7 @@ import {
   DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { type Taal, setTaal, t, taal } from '@/lib/i18n';
+import { setWinkels, WINKELS_AAN } from '@/lib/nederlandseWinkels';
 import { isGast } from '@/lib/accountUpgrade';
 
 // The sheets behind these buttons load on demand, each in its own chunk.
@@ -35,7 +36,12 @@ const TALEN: [Taal, string][] = [
   ['en', 'English'],
 ];
 
-// Thema en taal als knoppen naast elkaar: twee regels in plaats van zeven.
+const WINKEL_KEUZES = [
+  ['aan', t('Aan')],
+  ['uit', t('Uit')],
+] as const;
+
+// Thema, taal en winkels als knoppen naast elkaar, in plaats van een regel per keuze.
 const SEGMENT = 'min-h-10 justify-center rounded-lg px-2 text-[0.8125rem] font-medium text-muted-foreground [&>span:first-child]:hidden data-[state=checked]:bg-primary-soft data-[state=checked]:text-primary focus:bg-muted focus:text-foreground data-[state=checked]:focus:bg-primary-soft data-[state=checked]:focus:text-primary';
 
 /** Plus, Cart Club and one menu for the rest; sign out lives at the bottom of that menu. `onDark` styles them for the green plane on "Vandaag". */
@@ -108,6 +114,14 @@ const HeaderActions = ({ onDark = false }: { onDark?: boolean }) => {
           <DropdownMenuLabel>{t('Taal')}</DropdownMenuLabel>
           <DropdownMenuRadioGroup value={taal()} onValueChange={(waarde) => setTaal(waarde as Taal)} className="grid grid-cols-2 gap-1 px-1 pb-1">
             {TALEN.map(([value, label]) => (
+              <DropdownMenuRadioItem key={value} value={value} className={SEGMENT}>
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+          <DropdownMenuLabel>{t('Nederlandse winkels')}</DropdownMenuLabel>
+          <DropdownMenuRadioGroup value={WINKELS_AAN ? 'aan' : 'uit'} onValueChange={(waarde) => setWinkels(waarde === 'aan')} className="grid grid-cols-2 gap-1 px-1 pb-1">
+            {WINKEL_KEUZES.map(([value, label]) => (
               <DropdownMenuRadioItem key={value} value={value} className={SEGMENT}>
                 {label}
               </DropdownMenuRadioItem>

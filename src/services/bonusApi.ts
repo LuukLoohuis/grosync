@@ -11,6 +11,9 @@ export interface BonusHit {
   productId: number;
   imageUrl: string | null;
   unitSize: string | null;
+  /** Wat één stuk scheelt, als je er minCount koopt. */
+  saving: number;
+  minCount: number;
 }
 
 export interface BonusMatch {
@@ -28,6 +31,8 @@ export interface BonusOffer {
   price_before: number | null;
   mechanism: string | null;
   image_url?: string | null;
+  saving: number;
+  minCount: number;
 }
 
 export interface BonusResult {

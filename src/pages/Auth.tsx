@@ -21,6 +21,8 @@ const Auth = () => {
   const [modus, setModus] = useState<'inloggen' | 'aanmaken' | 'vergeten'>('inloggen');
   const isSignUp = modus === 'aanmaken';
   const vergeten = modus === 'vergeten';
+  // Het formulier staat achter een knop, zodat het beginscherm rustig blijft.
+  const [metEmail, setMetEmail] = useState(false);
   // The address the last reset link went to, for "Check je mail".
   const [verstuurdNaar, setVerstuurdNaar] = useState<string | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -50,13 +52,14 @@ const Auth = () => {
     return () => subscription.unsubscribe();
   }, [navigate]);
 
-  // The link that opened the reset view is gone with it; put focus on the address instead.
+  // The link or button that opened this form is gone with it; put focus on the address instead.
   useEffect(() => {
-    if (vergeten) emailRef.current?.focus();
-  }, [vergeten]);
+    if (vergeten || metEmail) emailRef.current?.focus();
+  }, [vergeten, metEmail]);
 
   const wisselModus = (nieuw: typeof modus) => {
     setModus(nieuw);
+    setMetEmail(true);
     setFout(null);
     setVerstuurdNaar(null);
   };
@@ -167,9 +170,6 @@ const handleGoogleLogin = async () => {
             <h1 className="font-display text-2xl font-bold text-foreground">
               {isSignUp ? t('Maak je account') : t('Samen één boodschappenlijst')}
             </h1>
-            <p className="mx-auto mt-1.5 max-w-[19rem] text-[0.9375rem] leading-[1.45] text-muted-foreground">
-              {t('Wat de een toevoegt, ziet de ander meteen.')}
-            </p>
           </div>
         )}
 
@@ -196,10 +196,7 @@ const handleGoogleLogin = async () => {
                 ? t("Begin je lijst zonder account")
                 : captcha.vinkjeNodig ? t("Zet eerst het vinkje hieronder") : t("Even geduld…")}
             </Button>
-            <div className="mt-2 space-y-0.5 text-center text-xs text-muted-foreground">
-              <p>{t('Een account maken kan later altijd.')}</p>
-              <p>{t('Samen een lijst delen is gratis.')}</p>
-            </div>
+            <p className="mt-2 text-center text-xs text-muted-foreground">{t('Samen een lijst delen is gratis.')}</p>
           </div>
         )}
 
@@ -238,15 +235,22 @@ const handleGoogleLogin = async () => {
                 {t("Doorgaan met Google")}
               </button>
 
-              <div className="flex items-center gap-3 py-1">
-                <Separator className="flex-1" />
-                <span className="text-xs font-medium text-muted-foreground">{t("of met e-mail")}</span>
-                <Separator className="flex-1" />
-              </div>
+              {metEmail ? (
+                <div className="flex items-center gap-3 py-1">
+                  <Separator className="flex-1" />
+                  <span className="text-xs font-medium text-muted-foreground">{t("of met e-mail")}</span>
+                  <Separator className="flex-1" />
+                </div>
+              ) : (
+                <Button type="button" variant="outline" className="min-h-[52px] w-full gap-2" onClick={() => setMetEmail(true)}>
+                  <Mail className="h-4 w-4" />
+                  {t("Doorgaan met e-mail")}
+                </Button>
+              )}
             </>
           )}
 
-          <form onSubmit={vergeten ? stuurResetLink : handleEmailAuth} className="space-y-2.5 text-left">
+          <form hidden={!metEmail} onSubmit={vergeten ? stuurResetLink : handleEmailAuth} className="space-y-2.5 text-left">
             <Input
               ref={emailRef}
               type="email"

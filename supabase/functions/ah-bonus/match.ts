@@ -271,17 +271,43 @@ export function bouwIndex<R extends Row>(bonus: R[]): BonusIndex<R> {
   return { byWord, titleWordCount, titleWords, tailWords };
 }
 
-const cut = (row: Row) => {
-  const { price, price_before } = row;
-  if (price == null || price_before == null || price_before <= 0) return 0;
-  return Math.max(0, (price_before - price) / price_before);
-};
+/**
+ * What one piece saves, and how many you have to buy for that. AH gives a
+ * multi-buy ("1 + 1 gratis", "2 voor 5.00") no price of its own, only the wording.
+ */
+export function voordeel({ mechanism, price, price_before }: Pick<Row, 'mechanism' | 'price' | 'price_before'>) {
+  const vorm = (mechanism ?? '').toLowerCase().replace(',', '.');
+  const gratis = vorm.match(/(\d+)\s*\+\s*(\d+)\s*gratis/);
+  const samen = vorm.match(/^(\d+)\s*voor\s*(\d+(?:\.\d+)?)/);
+  let perStuk = 0;
+  let vanaf = 1;
+  if (price_before != null) {
+    if (gratis) {
+      vanaf = Number(gratis[1]) + Number(gratis[2]);
+      perStuk = (price_before * Number(gratis[2])) / vanaf;
+    } else if (samen) {
+      vanaf = Number(samen[1]);
+      perStuk = price_before - Number(samen[2]) / vanaf;
+    } else if (/2e\s*halve\s*prijs/.test(vorm)) {
+      vanaf = 2;
+      perStuk = price_before / 4;
+    } else if (price != null) {
+      perStuk = price_before - price;
+    }
+  }
+  return { perStuk: Math.max(0, Math.round(perStuk * 100) / 100), vanaf };
+}
 
-/** The bonus product per recipe line, at most one, never the same product twice. */
+const cut = (row: Row) => (row.price_before ? voordeel(row).perStuk / row.price_before : 0);
+
+// The word rules rank the plainest title first, which is not always the right
+// product; the language model picks from this many.
+const MAX_KANDIDATEN = 5;
+
+/** The bonus products a recipe line could mean, best guess first. */
 export function zoekTreffers<R extends Row>(ingredients: string[], index: BonusIndex<R>) {
   const { byWord, titleWordCount, titleWords, tailWords } = index;
-  const seen = new Set<number>();
-  const hits: { ingredient: string; product: R }[] = [];
+  const hits: { ingredient: string; kandidaten: R[] }[] = [];
   // A dish without meat or fish in it never gets meat or fish offered, whatever
   // word a product title happens to share ("BBQ biefstukspies black garlic").
   const wantsMeatFish = ingredients.some((line) => MEAT_FISH.test(line));
@@ -298,7 +324,7 @@ export function zoekTreffers<R extends Row>(ingredients: string[], index: BonusI
       asked.add(term.word);
       for (const part of term.all) asked.add(part);
     }
-    let best: R | undefined;
+    const gevonden = new Set<R>();
     for (const tier of tiers) {
       for (const term of tier) {
         const word = term.word;
@@ -306,7 +332,6 @@ export function zoekTreffers<R extends Row>(ingredients: string[], index: BonusI
         const candidates = byWord.get(word);
         if (!candidates) continue;
         for (const candidate of candidates) {
-          if (seen.has(candidate.product_id)) continue;
           const inTitle = titleWords.get(candidate.product_id) ?? new Set<string>();
           // "Zoete aardappel" needs the "zoete"; a bare "kaas" needs the "cheddar" next to it.
           if (!term.all.every((part) => inTitle.has(part))) continue;
@@ -325,21 +350,20 @@ export function zoekTreffers<R extends Row>(ingredients: string[], index: BonusI
           // Meat or fish only for a recipe that has meat or fish, and only on
           // the line that asks for it: garlic never buys a steak skewer.
           if (MEAT_FISH.test(candidate.title) && !(wantsMeatFish && thisIsMeatFish)) continue;
-          const words = titleWordCount.get(candidate.product_id) ?? 9;
           // The word has to name the product, not describe what it goes with.
           if (!tailWords.get(candidate.product_id)?.has(word)) continue;
-          // The plainest product wins: "AH Pasta" over "AH Pasta geraspte kaas".
-          // Between equals, the biggest discount wins: "1 + 1 gratis" beats "2% volume voordeel".
-          const bestWords = best ? titleWordCount.get(best.product_id) ?? 9 : 99;
-          if (!best || words < bestWords || (words === bestWords && cut(candidate) > cut(best))) best = candidate;
+          gevonden.add(candidate);
         }
       }
       // A tier that found something settles it: "rijstazijn" never falls through to "rijst".
-      if (best) break;
+      if (gevonden.size > 0) break;
     }
-    if (best) {
-      seen.add(best.product_id);
-      hits.push({ ingredient, product: best });
+    if (gevonden.size > 0) {
+      // The plainest product first: "AH Pasta" over "AH Pasta geraspte kaas".
+      // Between equals, the biggest discount: "1 + 1 gratis" beats "2 voor 5.00".
+      const woorden = (row: R) => titleWordCount.get(row.product_id) ?? 9;
+      const kandidaten = [...gevonden].sort((a, b) => woorden(a) - woorden(b) || cut(b) - cut(a)).slice(0, MAX_KANDIDATEN);
+      hits.push({ ingredient, kandidaten });
     }
   }
   return hits;

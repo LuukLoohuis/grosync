@@ -11,6 +11,7 @@ import ItemThumb from '@/components/ItemThumb';
 import { countParts, withCount } from '@/lib/itemCount';
 import { tik } from '@/lib/haptics';
 import { locale, t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 
 // De spraakherkenning van de browser; Safari kent hem alleen als webkitSpeechRecognition.
 interface Herkenning {
@@ -47,7 +48,7 @@ interface Kaartje {
 const SnelInvoer = () => {
   const { addGroceryItems, groceryItems, herinnering, knownItems, usuals } = useAppContext();
   const bekend = winkelsOpLijst(groceryItems);
-  const winkelKeuzes = [...VASTE_WINKELS, ...bekend].filter((w, i, alle) => alle.findIndex((x) => zelfdeWinkel(x, w)) === i);
+  const winkelKeuzes = [...(WINKELS_AAN ? VASTE_WINKELS : []), ...bekend].filter((w, i, alle) => alle.findIndex((x) => zelfdeWinkel(x, w)) === i);
   // Genoemd in de zin wint; anders wat er de vorige keer bij hoorde.
   const maakKaartjes = (ingevoerd: Ingevoerd[]): Kaartje[] => ingevoerd.map(({ naam, winkel }) => ({
     id: ++volgnummer.current,

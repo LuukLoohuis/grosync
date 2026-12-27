@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useAppContext } from '@/contexts/AppContext';
 import { fetchAlternatives, type AhAlternative } from '@/services/ahApi';
 import { koppelWinkel, productUrl, productWinkel, WINKEL_SITE } from '@/lib/ahKoppeling';
+import { prijsVoorAantal, stukVan } from '@/lib/meerkoop';
 import type { GroceryItem } from '@/types';
 import { locale, t } from '@/lib/i18n';
 
@@ -59,16 +60,17 @@ const AhProductSheet = ({ item, onClose }: AhProductSheetProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.id, attempt]);
 
+  const stuk = shown ? stukVan(shown) : null;
   // Het huidige product alleen als het van deze winkel is.
   const current: AhAlternative | null = shown?.ahProduct && productWinkel(shown) === winkel
     ? {
         productId: shown.ahProduct.id,
         title: shown.ahProduct.title,
         unitSize: shown.ahProduct.unitSize ?? '',
-        price: shown.price != null ? Math.round((shown.price / shown.ahProduct.quantity) * 100) / 100 : 0,
-        priceBefore: shown.priceBefore != null ? Math.round((shown.priceBefore / shown.ahProduct.quantity) * 100) / 100 : null,
+        price: stuk.price,
+        priceBefore: stuk.priceBefore,
         isBonus: shown.ahProduct.isBonus,
-        bonusMechanism: null,
+        bonusMechanism: stuk.bonusMechanism,
         imageUrl: shown.ahProduct.imageUrl,
         category: shown.ahProduct.category ?? '',
         productUrl: productUrl(shown.ahProduct) ?? undefined,
@@ -157,7 +159,7 @@ const AhProductSheet = ({ item, onClose }: AhProductSheetProps) => {
 
               <div className="mt-4 flex items-center justify-between rounded-lg bg-muted pl-3">
                 <span className="text-sm font-medium text-foreground tabular-nums">
-                  {t("Aantal:")} {quantity}{selected ? ` · ${euro.format(selected.price * quantity)}` : ''}
+                  {t("Aantal:")} {quantity}{selected ? ` · ${euro.format(prijsVoorAantal(selected, quantity).price)}` : ''}
                 </span>
                 <div className="flex items-center">
                   <button

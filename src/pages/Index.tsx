@@ -11,6 +11,7 @@ import { useScrollTabBar } from '@/hooks/useScrollTabBar';
 import { PENDING_IMPORT_KEY } from '@/lib/recipeImport';
 import { lazyPart, preloadWhenIdle } from '@/lib/lazyPart';
 import { t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 
 // "Vandaag" opens first; the other tabs load on demand, each in its own chunk.
 const GroceryList = lazyPart(() => import('@/components/GroceryList'));
@@ -36,7 +37,7 @@ const TABS: { key: AppTab; label: string; icon: LucideIcon }[] = [
   { key: 'today', label: t('Vandaag'), icon: Home },
   { key: 'list', label: t('Lijst'), icon: ShoppingCart },
   { key: 'recipes', label: t('Recepten'), icon: ChefHat },
-  { key: 'bonus', label: t('Bonus'), icon: Tag },
+  ...(WINKELS_AAN ? [{ key: 'bonus' as const, label: t('Bonus'), icon: Tag }] : []),
   { key: 'pantry', label: t('Voorraad'), icon: Boxes },
 ];
 
@@ -53,7 +54,7 @@ const Index = () => {
 
   // Once the first screen is up, fetch the other tabs (the list first, for the store): they
   // open without waiting, and the service worker has them when there's no signal.
-  useEffect(() => preloadWhenIdle([GroceryList, PantryScreen, RecipeList, BonusChef]), []);
+  useEffect(() => preloadWhenIdle([GroceryList, PantryScreen, RecipeList, ...(WINKELS_AAN ? [BonusChef] : [])]), []);
 
   // Vegen tussen de tabs, met de volgorde van de balk. Begint de veeg in iets
   // dat zelf zijwaarts schuift (een rij chips), dan is het geen tabwissel.
@@ -235,7 +236,7 @@ const Index = () => {
         }`}
         aria-label={t("Onderdelen")}
       >
-        <div className="grid h-16 grid-cols-5 px-1.5">
+        <div className={`grid h-16 px-1.5 ${WINKELS_AAN ? 'grid-cols-5' : 'grid-cols-4'}`}>
           {TABS.map(({ key, label, icon: Icon }) => {
             const active = tab === key;
             return (

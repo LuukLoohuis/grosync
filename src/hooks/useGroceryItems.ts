@@ -10,6 +10,7 @@ import { meldToegevoegd } from '@/lib/meldingen';
 import { flushGroceryChanges, pendingGroceryChanges, saveGroceryChange, type GroceryChange } from '@/lib/offlineQueue';
 import { t } from '@/lib/i18n';
 import { MAX_COUNT, withCount } from '@/lib/itemCount';
+import { prijsVoorAantal, stukVan } from '@/lib/meerkoop';
 import { isLeeg, sleutelVan, type Herinnering } from '@/lib/onthouden';
 
 type GroceryRow = Database['public']['Tables']['grocery_items']['Row'];
@@ -26,6 +27,7 @@ const toGroceryItem = (row: GroceryRow): GroceryItem => ({
   note: row.note ?? null,
   photo: row.photo ?? null,
   store: row.store ?? null,
+  createdAt: row.created_at,
   ahProduct: row.ah_product_id
     ? {
         id: row.ah_product_id,
@@ -37,6 +39,7 @@ const toGroceryItem = (row: GroceryRow): GroceryItem => ({
         quantity: row.ah_quantity || 1,
         imageUrl: row.ah_image_url,
         isBonus: Boolean(row.ah_is_bonus),
+        bonusMechanism: row.ah_bonus_mechanism ?? null,
         category: row.ah_category,
       }
     : null,
@@ -52,6 +55,7 @@ const CLEARED_AH_MATCH = {
   ah_quantity: null,
   ah_image_url: null,
   ah_is_bonus: null,
+  ah_bonus_mechanism: null,
   ah_category: null,
   // These columns exist only after the product_store migration.
   ...(ANDERE_WINKELS_AAN ? { product_store: null, product_url: null } : {}),
@@ -104,7 +108,35 @@ const rowToItem = (row: GroceryInsert): GroceryItem => ({
   store: row.store ?? null,
   note: row.note ?? null,
   photo: row.photo ?? null,
+  createdAt: row.created_at,
 });
+
+const ahKolommen = ({ price, priceBefore, priceCheckedAt, ahProduct }: GroceryItem) => ({
+  price: price ?? null,
+  price_before: priceBefore ?? null,
+  price_checked_at: priceCheckedAt ?? null,
+  ah_product_id: ahProduct?.id ?? null,
+  ah_product_title: ahProduct?.title ?? null,
+  ah_unit_size: ahProduct?.unitSize ?? null,
+  ah_quantity: ahProduct?.quantity ?? null,
+  ah_image_url: ahProduct?.imageUrl ?? null,
+  ah_is_bonus: ahProduct?.isBonus ?? null,
+  ah_bonus_mechanism: ahProduct?.bonusMechanism ?? null,
+  ah_category: ahProduct?.category ?? null,
+  ...(ANDERE_WINKELS_AAN ? { product_store: ahProduct?.store ?? null, product_url: ahProduct?.url ?? null } : {}),
+});
+
+/** Al verwijderde boodschappen opnieuw opslaan zoals ze waren, met dezelfde id en plek. */
+const zetRijenTerug = async (userId: string, items: GroceryItem[]) => {
+  const rows = items.map((item) => ({
+    ...newRow(userId, item.name, item.fromRecipe, item),
+    ...ahKolommen(item),
+    id: item.id,
+    checked: item.checked,
+    ...(item.createdAt ? { created_at: item.createdAt } : {}),
+  }));
+  if (!(await saveGroceryChange({ kind: 'insert', rows }))) throw new Error('Restore refused');
+};
 
 // Kept changes laid over a list from the server, so they do not flicker away before they are sent.
 const withPendingChanges = (items: GroceryItem[], changes: GroceryChange[], userId: string): GroceryItem[] =>
@@ -291,7 +323,7 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
   const removeGroceryItem = useCallback((id: string) => {
     const index = groceryItems.findIndex((i) => i.id === id);
     const item = groceryItems[index];
-    if (!item) return;
+    if (!item || !userId) return;
     deleteWithUndo({
       message: t('“{0}” verwijderd', [item.name]),
       remove: () => setGroceryItems((prev) => prev.filter((i) => i.id !== id)),
@@ -301,8 +333,9 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
       commit: async () => {
         if (!(await saveGroceryChange({ kind: 'delete', ids: [id] }))) throw new Error('Delete refused');
       },
+      terugzetten: () => zetRijenTerug(userId, [item]),
     });
-  }, [groceryItems]);
+  }, [userId, groceryItems]);
 
   const clearCheckedItems = useCallback(() => {
     if (!userId) return;
@@ -311,13 +344,15 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
     const checkedIds = checkedItems.map((i) => i.id);
     deleteWithUndo({
       message: checkedItems.length === 1
-        ? `“${checkedItems[0].name}” weggehaald`
-        : `${checkedItems.length} afgevinkte boodschappen weggehaald`,
+        ? t('“{0}” opgeruimd', [checkedItems[0].name])
+        : t('{0} boodschappen opgeruimd', [checkedItems.length]),
+      veel: true,
       remove: () => setGroceryItems((prev) => prev.filter((i) => !checkedIds.includes(i.id))),
       restore: () => setGroceryItems((prev) => [...prev, ...checkedItems.filter((c) => !prev.some((i) => i.id === c.id))]),
       commit: async () => {
         if (!(await saveGroceryChange({ kind: 'delete', ids: checkedIds }))) throw new Error('Delete refused');
       },
+      terugzetten: () => zetRijenTerug(userId, checkedItems),
     });
   }, [userId, groceryItems]);
 
@@ -329,12 +364,14 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
     if (ids.length === 0) return;
     deleteWithUndo({
       message: ids.length === 1 ? t('“{0}” verwijderd', [cleared[0].name]) : t('Lijst leeggemaakt, {0} boodschappen weg', [ids.length]),
+      veel: true,
       remove: () => setGroceryItems((prev) => prev.filter((i) => !ids.includes(i.id))),
       // Wat er intussen bij kwam blijft staan; de oude lijst komt ervoor terug.
       restore: () => setGroceryItems((prev) => [...cleared.filter((c) => !prev.some((i) => i.id === c.id)), ...prev]),
       commit: async () => {
         if (!(await saveGroceryChange({ kind: 'delete', ids }))) throw new Error('Delete refused');
       },
+      terugzetten: () => zetRijenTerug(userId, cleared),
     });
   }, [userId, groceryItems]);
 
@@ -422,6 +459,12 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
           await saveGroceryChange({ kind: 'update', ids: [upd.id], patch: { name: upd.name, ...CLEARED_AH_MATCH } });
         }
       },
+      terugzetten: async () => {
+        await zetRijenTerug(userId, before.filter((i) => idsToDelete.includes(i.id)));
+        for (const item of before.filter((i) => updates.some((u) => u.id === i.id))) {
+          await saveGroceryChange({ kind: 'update', ids: [item.id], patch: { name: item.name, ...ahKolommen(item) } });
+        }
+      },
     });
   }, [userId, groceryItems]);
 
@@ -448,11 +491,9 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
     if (item.ahProduct) {
       const was = Math.max(1, item.ahProduct.quantity);
       if (next === was) return;
-      const scale = (amount: number | null | undefined) => (
-        amount == null ? null : Math.round((amount / was) * next * 100) / 100
-      );
-      const price = scale(item.price);
-      const priceBefore = scale(item.priceBefore);
+      const { price, priceBefore } = item.price != null
+        ? prijsVoorAantal(stukVan(item), next)
+        : { price: null, priceBefore: null };
       setGroceryItems((prev) => prev.map((i) => (
         i.id === id && i.ahProduct ? { ...i, price, priceBefore, ahProduct: { ...i.ahProduct, quantity: next } } : i
       )));
@@ -493,8 +534,11 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
     await supabase.from('grocery_items').update({ price }).eq('id', id);
   }, []);
 
-  const applyAhMatches = useCallback(async (matches: AhMatch[], unmatchedIds: string[] = []) => {
-    if (matches.length === 0 && unmatchedIds.length === 0) return;
+  const applyAhMatches = useCallback(async (found: AhMatch[], unmatchedIds: string[] = []) => {
+    if (found.length === 0 && unmatchedIds.length === 0) return;
+    const matches = found.map((m) => (m.priceBefore != null
+      ? { ...m, bonusMechanism: null }
+      : { ...m, ...prijsVoorAantal({ price: m.unitPrice, bonusMechanism: m.bonusMechanism }, m.quantity) }));
     const byItem = new Map(matches.map((m) => [m.itemId, m]));
     const unmatched = new Set(unmatchedIds);
     const checkedAt = new Date().toISOString();
@@ -517,6 +561,7 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
           quantity: match.quantity,
           imageUrl: match.imageUrl,
           isBonus: match.isBonus,
+          bonusMechanism: match.bonusMechanism,
           category: match.category || null,
         },
       };
@@ -531,6 +576,7 @@ export const useGroceryItems = ({ userId }: UseGroceryItemsOptions = {}) => {
       ah_quantity: m.quantity,
       ah_image_url: m.imageUrl,
       ah_is_bonus: m.isBonus,
+      ah_bonus_mechanism: m.bonusMechanism,
       ah_category: m.category || null,
       // AH schrijft deze kolommen niet zolang Jumbo en Dirk uit staan: dan bestaan ze nog niet.
       ...(ANDERE_WINKELS_AAN

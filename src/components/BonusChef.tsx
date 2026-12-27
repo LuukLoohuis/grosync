@@ -53,6 +53,16 @@ const Vorm = ({ vorm, klein = false }: { vorm: string | null; klein?: boolean })
   );
 };
 
+/** "1 + 1 gratis" heeft geen eigen prijs; dan staat hier wat een stuk scheelt en hoeveel je er koopt. */
+const Meerkoop = ({ price, saving, minCount }: Pick<BonusHit, 'price' | 'saving' | 'minCount'>) => (
+  price == null && saving > 0 ? (
+    <span className="block shrink-0 text-right">
+      <span className="block font-display text-[0.9375rem] font-bold tabular-nums text-foreground">−{euro.format(saving)}</span>
+      <span className="block text-[0.71875rem] text-muted-foreground">{t('per stuk bij {0}', [minCount])}</span>
+    </span>
+  ) : null
+);
+
 const Foto = ({ url, formaat }: { url: string | null; formaat: number }) => (
   url
     ? <img src={url} alt="" loading="lazy" className="shrink-0 rounded-[9px] border border-border bg-white object-contain" style={{ width: formaat, height: formaat }} onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }} />
@@ -152,10 +162,6 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
       ?? aanbiedingen.find((offer) => offer.title.toLowerCase().includes(schoon) || schoon.includes(offer.title.toLowerCase()))
       ?? null;
   };
-  const voordeelVan = (offer: BonusOffer | null) =>
-    offer && offer.price != null && offer.price_before != null && offer.price_before > offer.price
-      ? offer.price_before - offer.price
-      : 0;
 
   const ideeOpLijst = (idea: BonusRecipe) => {
     for (const regel of idea.ingredients) addGroceryItem(regel);
@@ -180,6 +186,7 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
             {euro.format(hit.priceBefore)}
           </span>
         )}
+        <Meerkoop {...hit} />
       </span>
     </div>
   );
@@ -248,6 +255,7 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
                 {hit.price != null && (
                   <span className="shrink-0 font-display text-xs font-bold tabular-nums text-foreground">{euro.format(hit.price)}</span>
                 )}
+                <Meerkoop {...hit} />
               </div>
             ))}
           </div>
@@ -298,7 +306,7 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
               ? (recipes.length === 1 ? t('Je recept is goedkoper') : matches.length === 1 ? t('1 van je {0} recepten is goedkoper', [recipes.length]) : t('{0} van je {1} recepten zijn goedkoper', [matches.length, recipes.length])) + (geldig ? ` · ${geldig}` : '')
               : aantalBekeken > 0
                 ? t('{0} aanbiedingen bekeken', [aantalBekeken.toLocaleString(locale())]) + (geldig ? ` · ${geldig}` : '')
-                : t("Albert Heijn, elke woensdag nieuw")}
+                : t("Albert Heijn, elke maandag nieuw")}
         </p>
       </header>
 
@@ -372,7 +380,7 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
         <section className="rounded-[18px] border border-border bg-card p-5">
           <h2 className="font-display text-2xl font-bold tracking-[-0.01em] text-foreground">{t("Deze week niets van jou")}</h2>
           <p className="mt-2 text-sm text-muted-foreground">
-            {t('Geen van je {0} recepten zit er deze week in. De aanbiedingen wisselen woensdag.', [recipes.length])}
+            {t('Geen van je {0} recepten zit er deze week in. De aanbiedingen wisselen maandag.', [recipes.length])}
           </p>
           {aanbiedingen.length >= 10 && (
             <Button variant="secondary" className="mt-4 min-h-[50px] w-full gap-2" onClick={() => void think()} disabled={thinking}>
@@ -404,7 +412,7 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
 
       {!thinking && ideas.map((idea) => {
         const producten = idea.usedBonus.map((naam) => ({ naam, offer: offerVoor(naam) }));
-        const scheelt = producten.reduce((som, { offer }) => som + voordeelVan(offer), 0);
+        const scheelt = producten.reduce((som, { offer }) => som + (offer?.saving ?? 0), 0);
         return (
           <article key={idea.name} className="rounded-[16px] border border-border bg-card p-3.5">
             <h3 className="font-display text-[1.1875rem] font-bold leading-tight text-foreground">{idea.name}</h3>
@@ -483,6 +491,7 @@ const BonusChef = ({ onNavigate }: { onNavigate?: (tab: 'recipes' | 'list') => v
                       {euro.format(offer.price_before)}
                     </span>
                   )}
+                  <Meerkoop {...offer} />
                 </span>
                 <button
                   type="button"

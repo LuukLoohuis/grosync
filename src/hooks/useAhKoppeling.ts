@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { GroceryItem } from '@/types';
 import { fetchAlternatives, type AhMatch } from '@/services/ahApi';
 import { alsMatch, koppelWinkel, teKoppelen, zoekNaam } from '@/lib/ahKoppeling';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 
 /**
  * Koppelt boodschappen met winkel AH (en, zodra dat aan staat, Jumbo of Dirk)
@@ -19,7 +20,7 @@ export const useAhKoppeling = (
   const [beurt, setBeurt] = useState(0);
 
   useEffect(() => {
-    if (bezig.current) return;
+    if (!WINKELS_AAN || bezig.current) return;
     const item = teKoppelen(items).find((i) => !geprobeerd.current.has(i.id));
     if (!item) return;
     geprobeerd.current.add(item.id);

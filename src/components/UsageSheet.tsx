@@ -10,6 +10,7 @@ import { FREE_LIMIT, type MeteredFeature } from '@/hooks/useEntitlements';
 import { BetalenUitError, openPortal, PLUS_VANAF } from '@/services/plusApi';
 import { supabase } from '@/integrations/supabase/client';
 import { locale, t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 import { PLUS_GROEPEN } from '@/lib/plusPerks';
 
 interface UsageSheetProps {
@@ -20,7 +21,7 @@ interface UsageSheetProps {
 const METERS: { feature: MeteredFeature; label: string; icon: typeof Camera }[] = [
   { feature: 'recept', label: t('Recepten ophalen'), icon: Link2 },
   { feature: 'kastfoto', label: t('Kast scannen'), icon: Camera },
-  { feature: 'mandje', label: t('Prijzen zoeken bij AH'), icon: ShoppingBasket },
+  ...(WINKELS_AAN ? [{ feature: 'mandje' as const, label: t('Prijzen zoeken bij AH'), icon: ShoppingBasket }] : []),
 ];
 
 const datum = (iso: string) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'long', year: 'numeric' });

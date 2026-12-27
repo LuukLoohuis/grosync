@@ -68,6 +68,7 @@ export type Database = {
       }
       grocery_items: {
         Row: {
+          ah_bonus_mechanism: string | null
           ah_category: string | null
           ah_image_url: string | null
           ah_is_bonus: boolean | null
@@ -91,6 +92,7 @@ export type Database = {
           user_id: string
         }
         Insert: {
+          ah_bonus_mechanism?: string | null
           ah_category?: string | null
           ah_image_url?: string | null
           ah_is_bonus?: boolean | null
@@ -114,6 +116,7 @@ export type Database = {
           user_id: string
         }
         Update: {
+          ah_bonus_mechanism?: string | null
           ah_category?: string | null
           ah_image_url?: string | null
           ah_is_bonus?: boolean | null
