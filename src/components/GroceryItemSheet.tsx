@@ -8,6 +8,7 @@ import { useAppContext } from '@/contexts/AppContext';
 import { translateForSearch } from '@/lib/groceryTranslations';
 import type { GroceryItem } from '@/types';
 import { t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 import { MAX_COUNT, countParts, itemCount } from '@/lib/itemCount';
 import { toThumbDataUrl } from '@/lib/photo';
 import { itemThumb } from '@/lib/itemThumb';
@@ -87,7 +88,7 @@ const GroceryItemSheet = ({ item, department, onClose, onPickProduct }: GroceryI
     void setGroceryItemDetails(shown.id, { store: winkel });
   };
   // De vaste winkels, plus wat jullie zelf al eens typten, plus deze.
-  const winkels = [...VASTE_WINKELS, ...winkelsOpLijst([...groceryItems, { store: shown.store, checked: false }])]
+  const winkels = [...(WINKELS_AAN ? VASTE_WINKELS : []), ...winkelsOpLijst([...groceryItems, { store: shown.store, checked: false }])]
     .filter((w, i, alle) => alle.findIndex((x) => zelfdeWinkel(x, w)) === i);
   const chip = (aan: boolean, kleur?: string | null) => `min-h-9 shrink-0 rounded-full border px-3.5 text-sm transition-colors ${
     aan ? (kleur ? `border-transparent font-semibold ${kleur}` : 'border-primary bg-primary text-primary-foreground') : 'border-border-strong bg-card text-foreground'
@@ -148,7 +149,7 @@ const GroceryItemSheet = ({ item, department, onClose, onPickProduct }: GroceryI
             onBlur={saveName}
             onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
           />
-          {shown.ahProduct && (
+          {WINKELS_AAN && shown.ahProduct && (
             <p className="mt-1 text-xs text-muted-foreground">
               {t("Wijzig je de naam, dan vervalt het gekozen AH-product.")}
             </p>
@@ -244,7 +245,7 @@ const GroceryItemSheet = ({ item, department, onClose, onPickProduct }: GroceryI
         </section>
 
         <div className="mt-4">
-          {shown.ahProduct ? (
+          {WINKELS_AAN && (shown.ahProduct ? (
             <button type="button" onClick={() => { onClose(); onPickProduct(shown.id); }} className={rij}>
               <Tag className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="min-w-0 flex-1 truncate">
@@ -259,7 +260,7 @@ const GroceryItemSheet = ({ item, department, onClose, onPickProduct }: GroceryI
               <span className="flex-1">{t("Product bij {0} kiezen", [koppelWinkel(shown.store) ?? 'AH'])}</span>
               <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
-          )}
+          ))}
 
           {dubbel > 0 && (
             <button type="button" onClick={() => { onClose(); void mergeDuplicateItems(); }} className={rij}>
@@ -269,7 +270,7 @@ const GroceryItemSheet = ({ item, department, onClose, onPickProduct }: GroceryI
             </button>
           )}
 
-          {shown.ahProduct && productUrl(shown.ahProduct) ? (
+          {WINKELS_AAN && (shown.ahProduct && productUrl(shown.ahProduct) ? (
             <a href={productUrl(shown.ahProduct) ?? undefined} target="_blank" rel="noopener noreferrer" className={rij}>
               <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="flex-1">{t("Bekijk op {0}", [WINKEL_SITE[productWinkel(shown) ?? 'AH']])}</span>
@@ -279,11 +280,13 @@ const GroceryItemSheet = ({ item, department, onClose, onPickProduct }: GroceryI
               <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="flex-1">{t("Zoek bij Albert Heijn")}</span>
             </a>
+          ))}
+          {WINKELS_AAN && (
+            <a href={`https://www.jumbo.com/producten/?searchTerms=${zoekterm(shown.name)}`} target="_blank" rel="noopener noreferrer" className={rij}>
+              <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <span className="flex-1">{t("Zoek bij Jumbo")}</span>
+            </a>
           )}
-          <a href={`https://www.jumbo.com/producten/?searchTerms=${zoekterm(shown.name)}`} target="_blank" rel="noopener noreferrer" className={rij}>
-            <ExternalLink className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className="flex-1">{t("Zoek bij Jumbo")}</span>
-          </a>
 
           <button
             type="button"

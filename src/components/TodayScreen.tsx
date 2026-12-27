@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, ChefHat, Plus, ShoppingCart } from 'lucide-react';
+import { ArrowRight, ChefHat, ChevronRight, Plus, ShoppingCart } from 'lucide-react';
 import ItemRegel from '@/components/ItemRegel';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { toast } from 'sonner';
@@ -20,7 +20,9 @@ import { lazyPart, preloadWhenIdle } from '@/lib/lazyPart';
 import { repairRecipeImage } from '@/lib/recipeImageRepair';
 import type { GroceryItem, Recipe } from '@/types';
 import { locale, t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 import { productWinkel } from '@/lib/ahKoppeling';
+import { seizoensreceptenVoor } from '@/lib/seizoensrecepten';
 
 type TodayTarget = 'list' | 'recipes' | 'bonus';
 
@@ -40,7 +42,7 @@ const dagIndex = (datum = new Date()) => (datum.getDay() + 6) % 7;
 
 /** Het openingsscherm: wat er vanavond gegeten wordt, en wat er nog gehaald moet worden. */
 const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void }) => {
-  const { userId, recipes, groceryItems, usuals, pantry, loading, addGroceryItem, setGroceryItemChecked, trackPurchase, updateRecipeImage } = useAppContext();
+  const { userId, recipes, groceryItems, usuals, pantry, loading, addGroceryItem, setGroceryItemChecked, trackPurchase, updateRecipeImage, addRecipe: bewaarRecept } = useAppContext();
   // Een verlopen foto: onthoud welke link faalde en laat de server een verse halen.
   const [failedPhotos, setFailedPhotos] = useState<Record<string, string>>({});
   const photoOf = (r: Recipe | null | undefined) => (r?.imageUrl && failedPhotos[r.id] !== r.imageUrl ? r.imageUrl : null);
@@ -53,7 +55,9 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
   useEffect(() => preloadWhenIdle([AddToListSheet]), []);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerDag, setPickerDag] = useState(dagIndex());
-  const [bonus] = useState(leesBonusGeheugen);
+  const [bonus] = useState(() => (WINKELS_AAN ? leesBonusGeheugen() : null));
+
+  const [seizoensrecepten] = useState(() => seizoensreceptenVoor());
 
   const vandaag = dagIndex();
   const dinner = planner.getEntry(vandaag, 'dinner');
@@ -68,13 +72,23 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
     toast.success(pickerDag === vandaag ? t("Vanavond: {0}", [chosen.name]) : `${datumLabel(morgenDatum)}: ${chosen.name}`);
   };
 
+  // Een seizoensrecept komt pas bij je eigen recepten als je er boodschappen voor doet.
+  const bewaarSeizoensrecept = async ({ id, ...recept }: Recipe) => {
+    if (!seizoensrecepten.some((r) => r.id === id)) return;
+    try {
+      await bewaarRecept(recept);
+    } catch {
+      toast.error(t("Opslaan lukte niet. Probeer het opnieuw."));
+    }
+  };
+
   const openPicker = (dag: number) => { setPickerDag(dag); setPickerOpen(true); };
 
   const teHalen = groceryItems.filter((i) => !i.checked);
   const metPrijs = teHalen.filter((i) => productWinkel(i) === 'AH');
   const ahTotaal = metPrijs.reduce((sum, i) => sum + (i.price ?? 0), 0);
   const inBonus = metPrijs.filter((i) => i.ahProduct?.isBonus).length;
-  const lijstOnderschrift = metPrijs.length > 0
+  const lijstOnderschrift = !WINKELS_AAN ? null : metPrijs.length > 0
     ? t('± {0} bij AH', [euro.format(ahTotaal)]) + (inBonus > 0 ? t(' · {0} in de bonus', [inBonus]) : '')
     : teHalen.length > 0 ? t('Nog geen AH-prijzen') : null;
 
@@ -94,6 +108,8 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
       return !opLijst.has(naam) && ![...inKast].some((kast) => kast.includes(naam) || naam.includes(kast));
     }).length;
 
+  // Het bonusgeheugen hoort bij deze browser, niet bij je account: toon alleen recepten die je nu hebt.
+  const bonusRecepten = (bonus?.recepten ?? []).filter((regel) => recipes.some((r) => r.id === regel.id));
   const bonusVoorRecept = (id: string) => bonus?.recepten.find((r) => r.id === id) ?? null;
 
   // Drie voorstellen voor vanavond: eerst wat het minst te halen heeft.
@@ -220,16 +236,40 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
           </div>
         )}
 
-        {/* De eerste dag: er valt nog niets te kiezen. */}
-        {!dinner && recipes.length === 0 && (
+        {/* De eerste dag: nog geen eigen recepten, wel gerechten van het seizoen. */}
+        {!dinner && recipes.length === 0 && seizoensrecepten.length > 0 && (
+          <div className="mt-3.5 rounded-[14px] bg-primary-deep px-3.5 py-3 dark:bg-card">
+            <p className="text-[0.8125rem] font-medium text-primary-muted">{t("Nu in seizoen · kan vanavond")}</p>
+            <ul className="mt-1">
+              {seizoensrecepten.map((option) => (
+                <li key={option.id}>
+                  <RecipeViewDialog
+                    recipe={option}
+                    onAddToList={() => setAddRecipe(option)}
+                    trigger={
+                      <button type="button" className="flex min-h-11 w-full items-center justify-between gap-3 text-left text-[0.9375rem] font-medium leading-tight">
+                        {option.name}
+                        <ChevronRight className="h-4 w-4 shrink-0 text-primary-muted" />
+                      </button>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => onNavigate('recipes')}
+              className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-[0.8125rem] font-medium text-primary-muted hover:text-primary-foreground"
+            >
+              {t("Eigen recept toevoegen")} <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Geen recepten en ook niets van het seizoen: er valt nog niets te kiezen. */}
+        {!dinner && recipes.length === 0 && seizoensrecepten.length === 0 && (
           <div className="mt-3.5 rounded-[14px] bg-primary-deep px-3.5 py-3.5 dark:bg-card">
-            <p className="text-[0.8125rem] font-medium text-primary-muted">{t("Vanavond")}</p>
-            <p className="mt-1 font-display text-lg font-semibold leading-[1.2]">
-              {t("Nog niets gepland en nog geen recepten om uit te kiezen")}
-            </p>
-            <p className="mt-1 text-xs text-primary-muted">
-              {t("Zet er één in. Vanaf dan staat hier elke dag wat jullie eten, en de boodschappen ervoor gaan vanzelf op de lijst.")}
-            </p>
+            <p className="font-display text-lg font-semibold leading-[1.2]">{t("Nog niets gepland")}</p>
             <Button variant="accent" className="mt-3 min-h-12 w-full" onClick={() => onNavigate('recipes')}>
               {t("Eerste recept toevoegen")}
             </Button>
@@ -277,13 +317,9 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
             </div>
           ) : teHalen.length === 0 ? (
             <div className="mt-2.5">
-              <p className="text-sm text-muted-foreground">
-                {allesKlaar
-                  ? t('Alles gehaald.')
-                  : t("Nog niets te halen. Typ wat je nodig hebt, of zet een recept op je lijst.")}
-              </p>
-              <Button variant="outline" className="mt-2.5 min-h-11 w-full" onClick={() => onNavigate('list')}>
-                {t("Iets anders toevoegen")}
+              {allesKlaar && <p className="mb-2.5 text-sm text-muted-foreground">{t('Alles gehaald.')}</p>}
+              <Button variant="outline" className="min-h-11 w-full" onClick={() => onNavigate('list')}>
+                {t("Iets toevoegen")}
               </Button>
             </div>
           ) : (
@@ -294,17 +330,17 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
                     item={item}
                     naam={item.name}
                     onVinkAf={() => vinkAf(item)}
-                    naastNaam={item.ahProduct?.isBonus && (
+                    naastNaam={WINKELS_AAN && item.ahProduct?.isBonus && (
                       <span className="shrink-0 rounded-[5px] bg-ah-bonus/15 px-1.5 font-display text-[0.5625rem] font-bold uppercase tracking-[0.06em] text-accent-ink">
                         {t("Bonus")}
                       </span>
                     )}
-                    onder={item.ahProduct && (
+                    onder={WINKELS_AAN && item.ahProduct && (
                       <span className="block truncate text-xs text-muted-foreground">
                         {item.ahProduct.quantity}× {item.ahProduct.title}
                       </span>
                     )}
-                    rechts={item.price != null && (
+                    rechts={WINKELS_AAN && item.price != null && (
                       <span className="shrink-0 font-display text-sm font-semibold tabular-nums text-foreground">{euro.format(item.price)}</span>
                     )}
                     className="-ml-1"
@@ -316,12 +352,12 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
         </section>
 
         {/* Wat Bonuschef de laatste keer vond, zonder er zelf voor te gaan wachten. */}
-        {bonus && bonus.recepten.length > 0 && teHalen.length === 0 && (
+        {bonusRecepten.length > 0 && teHalen.length === 0 && (
           <section className="rounded-[14px] border border-border bg-card p-3.5">
             <h2 className="font-display text-[1.0625rem] font-bold text-foreground">{t("Deze week in de bonus")}</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">{t("Uit jullie recepten · plan ze alvast in")}</p>
             <ul className="mt-2.5 space-y-2">
-              {bonus.recepten.slice(0, 3).map((regel) => {
+              {bonusRecepten.slice(0, 3).map((regel) => {
                 const option = recipes.find((r) => r.id === regel.id);
                 return (
                   <li key={regel.id} className="flex items-center gap-3">
@@ -361,7 +397,7 @@ const TodayScreen = ({ onNavigate }: { onNavigate: (tab: TodayTarget) => void })
       </div>
 
       <LazySheet open={addRecipe !== null} onClose={() => setAddRecipe(null)}>
-        <AddToListSheet recipe={addRecipe} onClose={() => setAddRecipe(null)} onNavigate={() => onNavigate('list')} />
+        <AddToListSheet recipe={addRecipe} onClose={() => setAddRecipe(null)} onAdded={(recept) => void bewaarSeizoensrecept(recept)} onNavigate={() => onNavigate('list')} />
       </LazySheet>
 
       <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>

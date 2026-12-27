@@ -15,12 +15,14 @@ import { t } from '@/lib/i18n';
 interface AddToListSheetProps {
   recipe: Recipe | null;
   onClose: () => void;
+  /** Na het toevoegen, met het recept waar de boodschappen van zijn. */
+  onAdded?: (recipe: Recipe) => void;
   onNavigate?: (tab: 'list') => void;
 }
 
 const personen = (count: number) => `${count} ${count === 1 ? t('persoon') : t('personen')}`;
 
-const AddToListSheet = ({ recipe, onClose, onNavigate }: AddToListSheetProps) => {
+const AddToListSheet = ({ recipe, onClose, onAdded, onNavigate }: AddToListSheetProps) => {
   const { addRecipeToGroceryList, pantryStaples } = useAppContext();
   // Keep showing the last recipe while the sheet slides away.
   const [lastRecipe, setLastRecipe] = useState<Recipe | null>(recipe);
@@ -72,6 +74,7 @@ const AddToListSheet = ({ recipe, onClose, onNavigate }: AddToListSheetProps) =>
       return;
     }
     onClose();
+    onAdded?.(shown);
     toast.success(
       t('{0} op je lijst gezet', [itemsLabel]),
       onNavigate ? { action: { label: t("Bekijk lijst"), onClick: () => onNavigate('list') } } : undefined,

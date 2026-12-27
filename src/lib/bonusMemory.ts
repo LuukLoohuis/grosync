@@ -17,7 +17,7 @@ export interface BonusGeheugen {
 }
 
 const SLEUTEL = 'bonus-vorige-keer';
-// Aanbiedingen wisselen woensdag; na een week is dit hoe dan ook oud nieuws.
+// Aanbiedingen wisselen maandag; na een week is dit hoe dan ook oud nieuws.
 const HOUDBAAR_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const leesBonusGeheugen = (): BonusGeheugen | null => {

@@ -35,7 +35,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then((response) => {
-          if (response.ok) {
+          // Only the app itself: /sitemap.xml or /robots.txt must not become the offline start page.
+          if (response.ok && url.pathname === '/') {
             const copy = response.clone();
             event.waitUntil(caches.open(CACHE).then((cache) => cache.put('/', copy)));
           }

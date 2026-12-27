@@ -30,6 +30,8 @@ import { PRESETS, countPerCategory, dotOf, findCategory, sameName, suggestCatego
 import { useCookCounts } from '@/hooks/useCookCounts';
 import type { Recipe } from '@/types';
 import { t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
+import { heeftSeizoensproduct } from '@/lib/seizoen';
 import { clubNaam } from '@/lib/clubNaam';
 
 interface RecipeListProps {
@@ -753,7 +755,7 @@ const RecipeList = ({ initialImport, onImportConsumed, onNavigate }: RecipeListP
                     recipe={recipe}
                     categories={recipeCategories}
                     cookCount={cookCounts.get(recipe.id) ?? 0}
-                    reason={reasonFor(recipe)}
+                    reason={reasonFor(recipe) ?? (heeftSeizoensproduct(recipe.ingredients) ? t('Nu in seizoen') : null)}
                     wide={wide}
                     onOpen={() => setDetailId(recipe.id)}
                     onAddToList={() => setListRecipeId(recipe.id)}
@@ -766,9 +768,9 @@ const RecipeList = ({ initialImport, onImportConsumed, onNavigate }: RecipeListP
             })}
           </div>
 
-          {recipes.length < 3 && !filter && !search.trim() && (
+          {WINKELS_AAN && recipes.length < 3 && !filter && !search.trim() && (
             <section className="rounded-[14px] border border-border bg-primary-soft p-3.5">
-              <h2 className="font-display text-[1.0625rem] font-semibold text-foreground">{t("Bonuschef kijkt elke woensdag mee")}</h2>
+              <h2 className="font-display text-[1.0625rem] font-semibold text-foreground">{t("Bonuschef kijkt elke maandag mee")}</h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 {t("Hoe meer recepten hier staan, hoe vaker er iets van jullie in de bonus ligt.")}
               </p>

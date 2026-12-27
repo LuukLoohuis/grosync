@@ -39,6 +39,7 @@ import { CountPill, CountQuickPicks, CountStepper, useCountEditor } from '@/comp
 import { translateForSearch } from '@/lib/groceryTranslations';
 import type { GroceryItem } from '@/types';
 import { locale, t } from '@/lib/i18n';
+import { WINKELS_AAN } from '@/lib/nederlandseWinkels';
 
 const euro = new Intl.NumberFormat(locale(), { style: 'currency', currency: 'EUR' });
 
@@ -94,8 +95,8 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
   const [overLimit, setOverLimit] = useState(false);
   const [vergelijken, setVergelijken] = useState(false);
   const [showChecked, setShowChecked] = useState(false);
-  // null: de zoekbalk is dicht.
   const [leegmaken, setLeegmaken] = useState(false);
+  // null: de zoekbalk is dicht.
   const [zoek, setZoek] = useState<string | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const [barHeight, setBarHeight] = useState(0);
@@ -137,7 +138,7 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
   // Wat bij AH hoort: alles behalve wat je bij Jumbo of Dirk haalt (die krijgen daar een product).
   const voorAh = unchecked.filter((i) => (koppelWinkel(i.store) ?? 'AH') === 'AH');
   const ahTotal = pricedItems.reduce((sum, i) => sum + (i.price ?? 0), 0);
-  const showBar = !loading && unchecked.length > 0;
+  const showBar = WINKELS_AAN && !loading && unchecked.length > 0;
   const hasPrices = pricedItems.length > 0;
   const bonusCount = pricedItems.filter((i) => i.ahProduct?.isBonus).length;
   // Alleen echt voordeel telt mee: wat AH zelf als prijs-vóór-bonus opgeeft.
@@ -273,15 +274,15 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
                 {item.fromRecipe && (
                   <span className="block truncate text-xs text-accent-ink">uit {item.fromRecipe}</span>
                 )}
-                {item.ahProduct && (
+                {WINKELS_AAN && item.ahProduct && (
                   <span className="block truncate text-xs text-muted-foreground">{item.ahProduct.title}</span>
                 )}
-                {!item.ahProduct && item.priceCheckedAt && (
+                {WINKELS_AAN && !item.ahProduct && item.priceCheckedAt && (
                   <span className="block text-xs text-muted-foreground">{t("niet gevonden bij {0}", [koppelWinkel(item.store) ?? 'AH'])}</span>
                 )}
             </>}
             rechts={<span className={`shrink-0 text-right ${editing ? 'hidden' : ''}`}>
-                {item.price != null ? (
+                {WINKELS_AAN && item.price != null ? (
                   <>
                     <span className="block font-display text-[0.9375rem] font-bold tabular-nums text-foreground">
                       {euro.format(item.price)}
@@ -516,9 +517,9 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
               <span className="min-w-0 flex-1 truncate">{checked.map((i) => i.name).join(', ')}</span>
               <ChevronDown className={`h-4 w-4 shrink-0 transition-transform duration-150 ease-smooth ${showChecked ? 'rotate-180' : ''}`} />
             </button>
-          </div>
             <span aria-hidden="true" className="h-6 w-px shrink-0 bg-border-strong" />
             <Button variant="ghost" size="sm" className="shrink-0" onClick={clearCheckedItems}>{t("Opruimen")}</Button>
+          </div>
 
           {showChecked && (
             <>
@@ -558,7 +559,6 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
         onClose={() => setSheetItemId(null)}
         onPickProduct={(id) => setProductItemId(id)}
       />
-      <AhProductSheet item={productItem} onClose={() => setProductItemId(null)} />
       <LeegmaakSheet
         open={leegmaken}
         onClose={() => setLeegmaken(false)}
@@ -567,6 +567,7 @@ const GroceryList = ({ onNavigate, aboveTabBar = true }: GroceryListProps) => {
         onOpruimen={clearCheckedItems}
         onAlles={() => { void clearAllItems(); }}
       />
+      <AhProductSheet item={productItem} onClose={() => setProductItemId(null)} />
       <PlusSheet feature={overLimit ? 'mandje' : null} onClose={() => setOverLimit(false)} />
       {PRIJSVERGELIJK_AAN && (
         <PrijsVergelijkSheet

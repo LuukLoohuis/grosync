@@ -32,6 +32,8 @@ export interface AhProduct {
   quantity: number;
   imageUrl: string | null;
   isBonus: boolean;
+  /** De meerkoopactie ("1 + 1 gratis"); leeg als de winkel zelf een actieprijs gaf. */
+  bonusMechanism?: string | null;
   /** AH's own department, e.g. "Zuivel, eieren". */
   category: string | null;
 }

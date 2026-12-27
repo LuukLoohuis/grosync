@@ -1,4 +1,4 @@
-import { BULK_MECHANISM, BULK_TITLE, NON_FOOD_CATEGORY, TREAT_CATEGORY, bouwIndex, zoekTreffers } from './match.ts';
+import { BULK_MECHANISM, BULK_TITLE, NON_FOOD_CATEGORY, TREAT_CATEGORY, bouwIndex, voordeel, zoekTreffers } from './match.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -9,13 +9,12 @@ const corsHeaders = {
 const AH_HEADERS = { 'User-Agent': 'Appie/8.22.3', 'x-application': 'AHWEBSHOP', 'Content-Type': 'application/json' };
 const PAGE_SIZE = 100;
 const MAX_PAGES = 30;
-// One fetch serves everyone; the bonus changes weekly, so half a day is plenty.
-const FRESH_MS = 12 * 60 * 60 * 1000;
+const AH_CONCURRENCY = 10;
 const MAX_RECIPES = 60;
-// Zoveel paren legt de keurmeester in één keer voor; de rest gaat ongekeurd door.
+// Zoveel ingrediënten legt de keurmeester in één keer voor; de rest gaat ongekeurd door.
 const MAX_KEURING = 240;
-// Zoveel paren per vraag aan het taalmodel; de rondes lopen naast elkaar.
-const RONDE = 40;
+// Zoveel ingrediënten per vraag aan het taalmodel; de rondes lopen naast elkaar.
+const RONDE = 20;
 
 // Tekstmodel: standaard OpenAI, maar zet DEEPSEEK_API_KEY en alles wat tekst is
 // loopt via DeepSeek. De keuze in Beheer wint.
@@ -57,60 +56,58 @@ async function aiSettings(): Promise<{ provider: string; textModel: string }> {
   }
 }
 
-type Paar = { recept: string; ingredient: string; productId: number; titel: string };
+type Vraag = { recept: string; ingredient: string; kandidaten: BonusRow[] };
 
-// Wat eenmaal gekeurd is, blijft gekeurd zolang deze instantie leeft: de bonus
-// wisselt woensdag, de recepten zelden.
-const geheugen = new Map<string, boolean>();
-const sleutelVan = (paar: Paar) => `${paar.ingredient.trim().toLowerCase()}|${paar.productId}`;
+// Wat eenmaal gekozen is, blijft gekozen zolang deze instantie leeft: de bonus
+// wisselt maandag, de recepten zelden. Null: geen van de kandidaten past.
+const geheugen = new Map<string, number | null>();
+const sleutelVan = ({ ingredient, kandidaten }: Omit<Vraag, 'recept'>) =>
+  `${ingredient.trim().toLowerCase()}|${kandidaten.map((k) => k.product_id).join(',')}`;
 
 /**
- * De woordregels vinden kandidaten; of een kandidaat ook echt is wat het recept
- * vraagt, kan een woordregel niet zien. "Vanilla extract" deelt een woord met
- * vanilleyoghurt, en roomkaas bieslook is geen roomkaas. Dit legt elk paar aan
- * een taalmodel voor. Gaat dat mis, dan blijven de regels leidend — liever een
+ * De woordregels vinden kandidaten; welke daarvan echt is wat het recept vraagt,
+ * kan een woordregel niet zien. "Vanilla extract" deelt een woord met
+ * vanilleyoghurt, en roomkaas bieslook is geen roomkaas. Het taalmodel kiest er
+ * één of geen. Gaat dat mis, dan blijven de regels leidend — liever een
  * twijfelachtige treffer dan een lege Bonus-tab door een storing.
  */
-async function keur(paren: Paar[]): Promise<{ goed: Set<string>; gekeurd: boolean }> {
-  const goed = new Set<string>();
-  const open: Paar[] = [];
-  for (const paar of paren) {
-    const eerder = geheugen.get(sleutelVan(paar));
-    if (eerder === true) goed.add(sleutelVan(paar));
-    else if (eerder === undefined) open.push(paar);
+async function kies(vragen: Vraag[]): Promise<{ keuze: Map<string, number | null>; gekeurd: boolean }> {
+  const keuze = new Map<string, number | null>();
+  const open = new Map<string, Vraag>();
+  for (const vraag of vragen) {
+    const sleutel = sleutelVan(vraag);
+    const eerder = geheugen.get(sleutel);
+    keuze.set(sleutel, eerder === undefined ? vraag.kandidaten[0].product_id : eerder);
+    if (eerder === undefined) open.set(sleutel, vraag);
   }
-  if (open.length === 0) return { goed, gekeurd: true };
+  if (open.size === 0) return { keuze, gekeurd: true };
 
   const ai = textApi(await aiSettings());
-  if (!ai.key) {
-    for (const paar of open) goed.add(sleutelVan(paar));
-    return { goed, gekeurd: false };
-  }
+  if (!ai.key) return { keuze, gekeurd: false };
   // Kleine rondes naast elkaar: één grote vraag liep tegen de time-out aan, en
   // dan ging alles ongekeurd door ("garlic" → Philadelphia knoflook).
-  const rondes: Paar[][] = [];
-  for (let i = 0; i < Math.min(open.length, MAX_KEURING); i += RONDE) rondes.push(open.slice(i, i + RONDE));
-  const uitslagen = await Promise.all(rondes.map((ronde) => keurRonde(ronde, ai)));
-  let gekeurd = true;
+  const voorleggen = [...open.values()].slice(0, MAX_KEURING);
+  const rondes: Vraag[][] = [];
+  for (let i = 0; i < voorleggen.length; i += RONDE) rondes.push(voorleggen.slice(i, i + RONDE));
+  const uitslagen = await Promise.all(rondes.map((ronde) => kiesRonde(ronde, ai)));
   rondes.forEach((ronde, r) => {
-    const ja = uitslagen[r];
-    if (!ja) gekeurd = false;
-    ronde.forEach((paar, i) => {
-      // Een ronde die mislukte: de regels blijven leidend, maar we onthouden niets.
-      const klopt = ja ? ja.has(i + 1) : true;
-      if (ja) geheugen.set(sleutelVan(paar), klopt);
-      if (klopt) goed.add(sleutelVan(paar));
+    const uitslag = uitslagen[r];
+    // Een ronde die mislukte: de regels blijven leidend, maar we onthouden niets.
+    if (!uitslag) return;
+    ronde.forEach((vraag, i) => {
+      const gekozen = vraag.kandidaten[Number(uitslag[i + 1]) - 1]?.product_id ?? null;
+      geheugen.set(sleutelVan(vraag), gekozen);
+      keuze.set(sleutelVan(vraag), gekozen);
     });
   });
-  // Wat niet meer in de rondes paste, gaat ongekeurd door.
-  for (const paar of open.slice(MAX_KEURING)) goed.add(sleutelVan(paar));
-  return { goed, gekeurd };
+  return { keuze, gekeurd: uitslagen.every(Boolean) };
 }
 
-/** Eén ronde langs het taalmodel: de nummers die kloppen, of null als het misging. */
-async function keurRonde(ronde: Paar[], ai: ReturnType<typeof textApi>): Promise<Set<number> | null> {
-  const regels = ronde.map((paar, i) =>
-    `${i + 1}. Recept «${paar.recept}» vraagt: «${paar.ingredient}» · product: «${paar.titel}»`);
+/** Eén ronde langs het taalmodel: per vraag het nummer van de kandidaat (0 is geen), of null als het misging. */
+async function kiesRonde(ronde: Vraag[], ai: ReturnType<typeof textApi>): Promise<Record<string, unknown> | null> {
+  const regels = ronde.map((vraag, i) =>
+    `${i + 1}. Recept «${vraag.recept}» vraagt: «${vraag.ingredient}»\n` +
+    vraag.kandidaten.map((k, n) => `   ${n + 1}) ${k.title}`).join('\n'));
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -125,32 +122,34 @@ async function keurRonde(ronde: Paar[], ai: ReturnType<typeof textApi>): Promise
         messages: [
           {
             role: 'system',
-            content: 'Je controleert of een supermarktproduct precies is wat een recept vraagt. Antwoord alleen als JSON.',
+            content: 'Je kiest welk supermarktproduct precies is wat een recept vraagt. Antwoord alleen als JSON.',
           },
           {
             role: 'user',
             content:
-              'Per regel staat wat een recept vraagt en welk product bij Albert Heijn erbij gezocht is. ' +
-              'Zeg per nummer of iemand die dit recept kookt dít product zou kopen voor dát ingrediënt.\n' +
-              'JA als het hetzelfde product is, ook in een gewone variant: heel of gesneden, vers of instant, ' +
-              'huismerk of A-merk, andere maat of verpakking. Voorbeelden van ja: ' +
+              'Per nummer staat wat een recept vraagt, met daaronder producten van Albert Heijn die erbij gezocht zijn. ' +
+              'Kies per nummer het product dat iemand die dit recept kookt zou kopen voor dát ingrediënt, of 0 als er geen past. ' +
+              'Passen er meer, kies dan de eerste die past.\n' +
+              'Een product past als het hetzelfde product is, ook in een gewone variant: heel of gesneden, vers of instant, ' +
+              'huismerk of A-merk, andere maat of verpakking. Voorbeelden die passen: ' +
               '"volkoren brood" → "AH Rond volkoren heel"; "noodles" → "instant noodles"; ' +
               '"zoete aardappel" → "zoete aardappel, gesneden"; "kipfilet" → "AH Scharrel kipfilet"; "eieren" → "scharreleieren".\n' +
-              'NEE als het een ander product is dat toevallig een woord deelt, of een smaak of vorm heeft die het recept niet vraagt. ' +
-              'Voorbeelden van nee: "vanilla extract" → "vanille yoghurt"; "cream cheese" → "roomkaas bieslook"; ' +
+              'Een product past niet als het een ander product is dat toevallig een woord deelt, of een smaak of vorm heeft die het recept niet vraagt. ' +
+              'Voorbeelden die niet passen: "vanilla extract" → "vanille yoghurt"; "cream cheese" → "roomkaas bieslook"; ' +
               '"garlic bulb" → "Philadelphia knoflook"; "lemon" → "kwark citroen"; "butter beans" → "Peanut butter cup"; ' +
               '"red pepper flakes" → "rauwkost paprika"; ' +
               '"melk" → "chocoladehagel melk"; "aardappel" → "chips"; "kokosmelk" → "kokos drink"; "groente" → "kant-en-klare maaltijd".\n\n' +
               regels.join('\n') +
-              '\n\nJSON: {"ja":[nummers van de paren die kloppen]}',
+              '\n\nJSON, met elk nummer erin: {"keuzes":{"1":2,"2":0}}',
           },
         ],
       }),
     });
     if (!response.ok) throw new Error(`keuring ${response.status}`);
     const data = await response.json();
-    const parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}');
-    return new Set<number>(Array.isArray(parsed?.ja) ? parsed.ja.map((n: unknown) => Number(n)) : []);
+    const keuzes = JSON.parse(data.choices?.[0]?.message?.content || '{}')?.keuzes;
+    if (!keuzes || typeof keuzes !== 'object') throw new Error('keuring zonder keuzes');
+    return keuzes;
   } catch (error) {
     console.error('Keuringsronde mislukt, regels blijven leidend:', error);
     return null;
@@ -201,22 +200,53 @@ async function ahToken(): Promise<string> {
   return cachedToken.value;
 }
 
-// "filters=bonus=true" is what makes the search return only products that are in the bonus.
-async function fetchBonusPage(page: number): Promise<BonusRow[]> {
-  const url = `https://api.ah.nl/mobile-services/product/search/v2?query=&size=${PAGE_SIZE}&page=${page}&sortOn=RELEVANCE&filters=${encodeURIComponent('bonus=true')}`;
-  const response = await fetch(url, { headers: { ...AH_HEADERS, Authorization: `Bearer ${await ahToken()}` } });
-  if (!response.ok) {
-    console.error('AH bonus page failed:', page, response.status);
-    return [];
+// AH documents none of this, so the fields are only checked where they are read.
+type AhJson = Record<string, any>;
+
+async function ahGet(path: string): Promise<AhJson | null> {
+  try {
+    const response = await fetch(`https://api.ah.nl/mobile-services/${path}`, {
+      headers: { ...AH_HEADERS, Authorization: `Bearer ${await ahToken()}` },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (response.ok) return await response.json();
+    console.error('AH bonus request failed:', path, response.status);
+  } catch (error) {
+    console.error('AH bonus request failed:', path, error);
   }
-  const products = (await response.json()).products || [];
-  return products
-    .filter((p: Record<string, unknown>) => typeof p.webshopId === 'number' && p.isBonus)
-    .map((p: Record<string, any>): BonusRow => ({
+  return null;
+}
+
+async function mapWithConcurrency<T, R>(values: T[], fn: (value: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = new Array(values.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < values.length) {
+      const index = next++;
+      results[index] = await fn(values[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(AH_CONCURRENCY, values.length) }, worker));
+  return results;
+}
+
+/** The date in the Netherlands, as AH writes it: "2026-12-28". */
+const datumNL = (tijd = Date.now()) => new Date(tijd).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' });
+
+// AH already lists next week's offers from Friday on.
+const geldtVandaag = (row: BonusRow) => {
+  const vandaag = datumNL();
+  return (row.start_date ?? vandaag) <= vandaag && (row.end_date ?? vandaag) >= vandaag;
+};
+
+const toRows = (products: AhJson[], category: string | null = null): BonusRow[] =>
+  products
+    .filter((p) => typeof p.webshopId === 'number' && p.isBonus)
+    .map((p) => ({
       product_id: p.webshopId,
       title: p.title || '',
       unit_size: p.salesUnitSize || null,
-      category: p.mainCategory || null,
+      category: p.mainCategory || category,
       mechanism: p.bonusMechanism || null,
       price: typeof p.currentPrice === 'number' ? p.currentPrice : null,
       price_before: typeof p.priceBeforeBonus === 'number' ? p.priceBeforeBonus : null,
@@ -224,6 +254,37 @@ async function fetchBonusPage(page: number): Promise<BonusRow[]> {
       end_date: p.bonusEndDate || null,
       image_url: p.images?.[0]?.url || null,
     }));
+
+/** This week's bonus the way AH's own app shows it: per department, and per offer the products in it. */
+async function fetchBonusPage(): Promise<BonusRow[]> {
+  const vandaag = datumNL();
+  const metadata = await ahGet('bonuspage/v3/metadata');
+  const week = (metadata?.periods ?? []).find((p: Record<string, string>) => p.bonusStartDate <= vandaag && p.bonusEndDate >= vandaag);
+  const urls: string[] = (week?.tabs ?? [])
+    .flatMap((tab: AhJson) => tab.urlMetadataList ?? [])
+    .map((section: Record<string, string>) => section.url)
+    .filter((url: string) => url.includes('promotionType=NATIONAL'));
+  const sections = await mapWithConcurrency(urls, ahGet);
+  const offers = sections.flatMap((section) =>
+    (section?.bonusGroupOrProducts ?? []).map((offer: AhJson) => ({ ...offer, category: section?.sectionDescription })));
+  const perOffer = await mapWithConcurrency(offers, async ({ product, bonusGroup, category }: AhJson) => {
+    if (product) return toRows([product], category);
+    const segment = bonusGroup ? await ahGet(`bonuspage/v2/segment?segmentId=${bonusGroup.segmentId}`) : null;
+    return toRows(segment?.products ?? [], category);
+  });
+  return perOffer.flat();
+}
+
+/**
+ * The bonus page leaves out some running offers ("AH Snoepgroente, 3 voor 5.00")
+ * that search does return. Search stops at 3000 of some 17000 rows, most of them
+ * bulk deals the matcher skips, so it only fills the gaps.
+ */
+async function searchBonus(): Promise<BonusRow[]> {
+  const pages = await mapWithConcurrency(Array.from({ length: MAX_PAGES }, (_, page) => page), (page) =>
+    ahGet(`product/search/v2?query=&size=${PAGE_SIZE}&page=${page}&sortOn=RELEVANCE&filters=${encodeURIComponent('bonus=true')}`));
+  return pages.flatMap((page) => toRows(page?.products ?? []))
+    .filter((row) => row.mechanism && !BULK_MECHANISM.test(row.mechanism));
 }
 
 const rest = (path: string, init: RequestInit = {}) =>
@@ -243,7 +304,7 @@ const BLOK = 1000;
 
 async function storedBonus(): Promise<BonusRow[] & { length: number }> {
   const rows: BonusRow[] = [];
-  for (let start = 0; start < MAX_PAGES * PAGE_SIZE; start += BLOK) {
+  for (let start = 0; ; start += BLOK) {
     const response = await rest('bonus_products?select=*&order=title.asc', {
       headers: { Range: `${start}-${start + BLOK - 1}`, 'Range-Unit': 'items' },
     });
@@ -255,7 +316,7 @@ async function storedBonus(): Promise<BonusRow[] & { length: number }> {
     rows.push(...blok);
     if (blok.length < BLOK) break;
   }
-  return rows as BonusRow[] & { length: number };
+  return rows.filter(geldtVandaag) as BonusRow[] & { length: number };
 }
 
 async function newestFetch(): Promise<number> {
@@ -266,14 +327,11 @@ async function newestFetch(): Promise<number> {
 }
 
 async function refreshBonus(): Promise<BonusRow[]> {
-  const rows: BonusRow[] = [];
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const pageRows = await fetchBonusPage(page);
-    if (pageRows.length === 0) break;
-    rows.push(...pageRows);
-    if (pageRows.length < PAGE_SIZE) break;
-  }
-  if (rows.length === 0) return [];
+  const page = await fetchBonusPage();
+  // Without the bonus page the search alone would pass for the whole bonus all day.
+  if (page.length === 0) return [];
+  const byId = new Map([...await searchBonus(), ...page].map((row) => [row.product_id, row]));
+  const rows = [...byId.values()].filter(geldtVandaag);
 
   const fetched_at = new Date().toISOString();
   const withTime = rows.map((row) => ({ ...row, fetched_at }));
@@ -328,6 +386,8 @@ function sampleOffers(bonus: BonusRow[]) {
     price_before: row.price_before,
     mechanism: row.mechanism,
     image_url: row.image_url,
+    saving: voordeel(row).perStuk,
+    minCount: voordeel(row).vanaf,
   }));
 }
 
@@ -345,53 +405,51 @@ Deno.serve(async (req) => {
       .filter((r: Record<string, unknown>) => typeof r?.id === 'string' && Array.isArray(r?.ingredients))
       .slice(0, MAX_RECIPES);
 
-    let bonus = (await newestFetch()) > Date.now() - FRESH_MS ? await storedBonus() : await refreshBonus();
+    // One fetch a day serves everyone.
+    let bonus = datumNL(await newestFetch()) === datumNL() ? await storedBonus() : await refreshBonus();
     if (bonus.length === 0) bonus = await storedBonus();
     if (bonus.length === 0) return json({ error: 'Geen bonus gevonden' }, 502);
 
     const index = bouwIndex(bonus);
 
-    const ruw = recipes.map((recipe) => {
-      const hits = zoekTreffers(recipe.ingredients, index);
-      const saving = hits.reduce((sum, hit) => {
-        const { price, price_before } = hit.product;
-        return sum + (price != null && price_before != null && price_before > price ? price_before - price : 0);
-      }, 0);
-      return {
-        recipeId: recipe.id,
-        name: recipe.name,
-        ingredientCount: recipe.ingredients.length,
-        hits: hits.map((hit) => ({
-          ingredient: hit.ingredient,
-          title: hit.product.title,
-          mechanism: hit.product.mechanism,
-          price: hit.product.price,
-          priceBefore: hit.product.price_before,
-          productId: hit.product.product_id,
-          imageUrl: hit.product.image_url,
-          unitSize: hit.product.unit_size,
-        })),
-        saving: Math.round(saving * 100) / 100,
-      };
-    })
-      .filter((match) => match.hits.length > 0)
-      .sort((a, b) => b.hits.length - a.hits.length || b.saving - a.saving);
-
-    // De regels vonden kandidaten; het taalmodel zegt welke echt kloppen.
-    const paren: Paar[] = ruw.flatMap((match) =>
-      match.hits.map((hit) => ({ recept: match.name, ingredient: hit.ingredient, productId: hit.productId, titel: hit.title })));
-    const { goed, gekeurd } = await keur(paren);
+    // De regels vinden kandidaten; het taalmodel zegt welke klopt.
+    const perRecept = recipes.map((recipe) => ({ recipe, treffers: zoekTreffers(recipe.ingredients, index) }));
+    const { keuze, gekeurd } = await kies(perRecept.flatMap(({ recipe, treffers }) =>
+      treffers.map((treffer) => ({ recept: recipe.name, ...treffer }))));
     const afgekeurd: { ingredient: string; title: string }[] = [];
-    const matches = ruw
-      .map((match) => {
-        const hits = match.hits.filter((hit) => {
-          const klopt = goed.has(`${hit.ingredient.trim().toLowerCase()}|${hit.productId}`);
-          if (!klopt) afgekeurd.push({ ingredient: hit.ingredient, title: hit.title });
-          return klopt;
+    const matches = perRecept
+      .map(({ recipe, treffers }) => {
+        const gebruikt = new Set<number>();
+        const hits = treffers.flatMap((treffer) => {
+          const { ingredient, kandidaten } = treffer;
+          const product = kandidaten.find((k) => k.product_id === keuze.get(sleutelVan(treffer)));
+          if (!product) {
+            afgekeurd.push({ ingredient, title: kandidaten[0].title });
+            return [];
+          }
+          if (gebruikt.has(product.product_id)) return [];
+          gebruikt.add(product.product_id);
+          const { perStuk, vanaf } = voordeel(product);
+          return [{
+            ingredient,
+            title: product.title,
+            mechanism: product.mechanism,
+            price: product.price,
+            priceBefore: product.price_before,
+            productId: product.product_id,
+            imageUrl: product.image_url,
+            unitSize: product.unit_size,
+            saving: perStuk,
+            minCount: vanaf,
+          }];
         });
-        const saving = hits.reduce((sum, hit) =>
-          sum + (hit.price != null && hit.priceBefore != null && hit.priceBefore > hit.price ? hit.priceBefore - hit.price : 0), 0);
-        return { ...match, hits, saving: Math.round(saving * 100) / 100 };
+        return {
+          recipeId: recipe.id,
+          name: recipe.name,
+          ingredientCount: recipe.ingredients.length,
+          hits,
+          saving: Math.round(hits.reduce((sum, hit) => sum + hit.saving, 0) * 100) / 100,
+        };
       })
       .filter((match) => match.hits.length > 0)
       .sort((a, b) => b.hits.length - a.hits.length || b.saving - a.saving);

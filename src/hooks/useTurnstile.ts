@@ -25,6 +25,8 @@ interface TurnstileOpties {
   callback?: (token: string) => void;
   'expired-callback'?: () => void;
   'error-callback'?: () => void;
+  'before-interactive-callback'?: () => void;
+  'after-interactive-callback'?: () => void;
 }
 
 interface TurnstileApi {
@@ -71,6 +73,7 @@ export const useTurnstile = (action: string, actief = true, zwevend = false) => 
   const token = useRef<string | null>(null);
   const wachtend = useRef<((token: string) => void)[]>([]);
   const [mislukt, setMislukt] = useState(false);
+  const [vinkjeNodig, setVinkjeNodig] = useState(false);
 
   useEffect(() => {
     if (!actief) return;
@@ -99,6 +102,8 @@ export const useTurnstile = (action: string, actief = true, zwevend = false) => 
           },
           'expired-callback': () => { token.current = null; },
           'error-callback': () => { token.current = null; setMislukt(true); },
+          'before-interactive-callback': () => setVinkjeNodig(true),
+          'after-interactive-callback': () => setVinkjeNodig(false),
         }) ?? null;
       })
       .catch(() => { if (!weg) setMislukt(true); });
@@ -131,8 +136,9 @@ export const useTurnstile = (action: string, actief = true, zwevend = false) => 
   /** Na elke poging: een token werkt maar één keer. */
   const reset = useCallback(() => {
     token.current = null;
+    setVinkjeNodig(false);
     if (widgetId.current) window.turnstile?.reset(widgetId.current);
   }, []);
 
-  return { ref, neemToken, reset, mislukt };
+  return { ref, neemToken, reset, mislukt, vinkjeNodig };
 };

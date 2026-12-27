@@ -9,8 +9,12 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
 import InstallTip from '@/components/InstallTip';
+import ReceptVoorbeeld from '@/components/ReceptVoorbeeld';
 import { authFoutmelding } from '@/lib/authFout';
+import { telBezoek, telStart } from '@/lib/bezoek';
 import { leesBron } from '@/lib/herkomst';
+import { currentInstallWay } from '@/lib/installHint';
+import { FREE_LIMIT } from '@/hooks/useEntitlements';
 import { useTurnstile } from '@/hooks/useTurnstile';
 import { t } from '@/lib/i18n';
 
@@ -20,6 +24,11 @@ const Auth = () => {
   const [modus, setModus] = useState<'inloggen' | 'aanmaken' | 'vergeten'>('inloggen');
   const isSignUp = modus === 'aanmaken';
   const vergeten = modus === 'vergeten';
+  // Wie uit een TikTok-video komt, ziet eerst wat die video beloofde.
+  const vanTikTok = leesBron()?.startsWith('tiktok') ?? false;
+  const metVoorbeeld = vanTikTok && modus === 'inloggen';
+  // Het formulier staat achter een knop, zodat het beginscherm rustig blijft.
+  const [metEmail, setMetEmail] = useState(false);
   // The address the last reset link went to, for "Check je mail".
   const [verstuurdNaar, setVerstuurdNaar] = useState<string | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
@@ -43,18 +52,20 @@ const Auth = () => {
 
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) navigate('/', { replace: true });
+      else void telBezoek();
     });
 
     return () => subscription.unsubscribe();
   }, [navigate]);
 
-  // The link that opened the reset view is gone with it; put focus on the address instead.
+  // The link or button that opened this form is gone with it; put focus on the address instead.
   useEffect(() => {
-    if (vergeten) emailRef.current?.focus();
-  }, [vergeten]);
+    if (vergeten || metEmail) emailRef.current?.focus();
+  }, [vergeten, metEmail]);
 
   const wisselModus = (nieuw: typeof modus) => {
     setModus(nieuw);
+    setMetEmail(true);
     setFout(null);
     setVerstuurdNaar(null);
   };
@@ -157,21 +168,64 @@ const handleGoogleLogin = async () => {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-5 py-10">
       <div className="w-full max-w-sm">
         <div className="flex justify-center">
-          <Logo className="h-auto w-[min(16rem,70vw)]" />
+          <Logo className={metVoorbeeld ? 'h-auto w-32' : 'h-auto w-[min(16rem,70vw)]'} />
         </div>
 
         {!vergeten && (
           <div className="mt-5 text-center">
             <h1 className="font-display text-2xl font-bold text-foreground">
-              {isSignUp ? t('Maak je account') : t('Samen boodschappen doen')}
+              {isSignUp ? t('Maak je account')
+                : metVoorbeeld ? t('Plak een recept en je lijst staat klaar')
+                : t('Samen één boodschappenlijst')}
             </h1>
-            <p className="mx-auto mt-1.5 max-w-[19rem] text-[0.9375rem] leading-[1.45] text-muted-foreground">
-              {t('Eén lijst voor jullie samen. Wat de een toevoegt, ziet de ander meteen.')}
+          </div>
+        )}
+
+        {metVoorbeeld && <ReceptVoorbeeld className="mt-5" />}
+
+        {modus === 'inloggen' && (
+          <div className="mt-6">
+            <Button
+              type="button"
+              className="min-h-[52px] w-full"
+              onClick={async () => {
+                setLoading(true);
+                void telStart('tik');
+                const captchaToken = await captcha.neemToken();
+                const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken, data: { bron: leesBron() } } });
+                captcha.reset();
+                if (error) {
+                  void telStart('mislukt');
+                  toast.error(error.code === 'captcha_failed'
+                    ? t(authFoutmelding(error, 'inloggen'))
+                    : t("Er ging iets mis bij het starten als gast"));
+                  setLoading(false);
+                }
+              }}
+              disabled={loading}
+            >
+              {!loading
+                ? t("Begin je lijst zonder account")
+                : captcha.vinkjeNodig ? t("Zet eerst het vinkje hieronder") : t("Even geduld…")}
+            </Button>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              {metVoorbeeld
+                ? t('Gratis: samen delen en {0} receptlinks per maand.', [FREE_LIMIT])
+                : t('Samen een lijst delen is gratis.')}
             </p>
           </div>
         )}
 
-        <InstallTip className="mt-6" />
+        {/* Turnstile: leeg en zonder hoogte, tenzij Cloudflare om een vinkje vraagt. Bij de
+            gastknop, zodat wie daar tikt het vinkje ook ziet. */}
+        <div ref={captcha.ref} className="mt-3 empty:hidden" />
+        {captcha.mislukt && (
+          <p role="alert" className="mt-3 text-left text-sm text-muted-foreground">
+            {t('De beveiligingscheck laadt niet. Ververs de pagina of probeer het straks opnieuw.')}
+          </p>
+        )}
+
+        {!vanTikTok && <InstallTip className="mt-6" />}
 
         <div className="mt-7 space-y-3">
           {vergeten ? (
@@ -185,6 +239,8 @@ const handleGoogleLogin = async () => {
             <>
               <button
                 type="button"
+                // Google weigert inloggen in de browser van TikTok zelf.
+                hidden={vanTikTok && currentInstallWay().endsWith('-in-app')}
                 onClick={handleGoogleLogin}
                 className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-xl border-[1.5px] border-border-strong bg-white text-[0.9375rem] font-semibold text-[#1F1F1F] shadow-flat transition-[background-color,box-shadow,transform] duration-150 ease-smooth hover:shadow-soft active:scale-[.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >
@@ -197,15 +253,22 @@ const handleGoogleLogin = async () => {
                 {t("Doorgaan met Google")}
               </button>
 
-              <div className="flex items-center gap-3 py-1">
-                <Separator className="flex-1" />
-                <span className="text-xs font-medium text-muted-foreground">{t("of met e-mail")}</span>
-                <Separator className="flex-1" />
-              </div>
+              {metEmail ? (
+                <div className="flex items-center gap-3 py-1">
+                  <Separator className="flex-1" />
+                  <span className="text-xs font-medium text-muted-foreground">{t("of met e-mail")}</span>
+                  <Separator className="flex-1" />
+                </div>
+              ) : (
+                <Button type="button" variant="outline" className="min-h-[52px] w-full gap-2" onClick={() => setMetEmail(true)}>
+                  <Mail className="h-4 w-4" />
+                  {t("Doorgaan met e-mail")}
+                </Button>
+              )}
             </>
           )}
 
-          <form onSubmit={vergeten ? stuurResetLink : handleEmailAuth} className="space-y-2.5 text-left">
+          <form hidden={!metEmail} onSubmit={vergeten ? stuurResetLink : handleEmailAuth} className="space-y-2.5 text-left">
             <Input
               ref={emailRef}
               type="email"
@@ -248,19 +311,11 @@ const handleGoogleLogin = async () => {
                 </button>
               </div>
             )}
-            <Button type="submit" className="min-h-12 w-full gap-2" disabled={loading}>
+            <Button type="submit" variant={modus === 'inloggen' ? 'outline' : 'default'} className="min-h-12 w-full gap-2" disabled={loading}>
               <Mail className="h-4 w-4" />
               {knopTekst}
             </Button>
           </form>
-
-          {/* Turnstile: leeg en zonder hoogte, tenzij Cloudflare om een vinkje vraagt. */}
-          <div ref={captcha.ref} className="empty:hidden" />
-          {captcha.mislukt && (
-            <p role="alert" className="text-left text-sm text-muted-foreground">
-              {t('De beveiligingscheck laadt niet. Ververs de pagina of probeer het straks opnieuw.')}
-            </p>
-          )}
 
           {fout && (
             <div className="space-y-2">
@@ -318,31 +373,6 @@ const handleGoogleLogin = async () => {
             )}
           </p>
         </div>
-
-        {!vergeten && (
-          <button
-            type="button"
-            onClick={async () => {
-              setLoading(true);
-              const captchaToken = await captcha.neemToken();
-              const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken, data: { bron: leesBron() } } });
-              captcha.reset();
-              if (error) {
-                toast.error(error.code === 'captcha_failed'
-                  ? t(authFoutmelding(error, 'inloggen'))
-                  : t("Er ging iets mis bij het starten als gast"));
-                setLoading(false);
-              }
-            }}
-            disabled={loading}
-            className="mt-6 min-h-11 w-full rounded-xl text-sm font-semibold text-foreground underline-offset-4 transition-colors hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-          >
-            {loading ? t("Even geduld…") : t("Eerst proberen zonder account")}
-          </button>
-        )}
-        {!vergeten && (
-          <p className="mt-0.5 text-center text-xs text-muted-foreground">{t('Een account maken kan later altijd.')}</p>
-        )}
 
         <p className="mt-6 text-center text-xs text-muted-foreground">
           <a className="hover:underline" href="#/info/voorwaarden">{t("Voorwaarden")}</a>
