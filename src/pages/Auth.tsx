@@ -9,9 +9,12 @@ import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
 import { Separator } from '@/components/ui/separator';
 import InstallTip from '@/components/InstallTip';
+import ReceptVoorbeeld from '@/components/ReceptVoorbeeld';
 import { authFoutmelding } from '@/lib/authFout';
-import { telBezoek } from '@/lib/bezoek';
+import { telBezoek, telStart } from '@/lib/bezoek';
 import { leesBron } from '@/lib/herkomst';
+import { currentInstallWay } from '@/lib/installHint';
+import { FREE_LIMIT } from '@/hooks/useEntitlements';
 import { useTurnstile } from '@/hooks/useTurnstile';
 import { t } from '@/lib/i18n';
 
@@ -21,6 +24,9 @@ const Auth = () => {
   const [modus, setModus] = useState<'inloggen' | 'aanmaken' | 'vergeten'>('inloggen');
   const isSignUp = modus === 'aanmaken';
   const vergeten = modus === 'vergeten';
+  // Wie uit een TikTok-video komt, ziet eerst wat die video beloofde.
+  const vanTikTok = leesBron()?.startsWith('tiktok') ?? false;
+  const metVoorbeeld = vanTikTok && modus === 'inloggen';
   // Het formulier staat achter een knop, zodat het beginscherm rustig blijft.
   const [metEmail, setMetEmail] = useState(false);
   // The address the last reset link went to, for "Check je mail".
@@ -162,16 +168,20 @@ const handleGoogleLogin = async () => {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-background px-5 py-10">
       <div className="w-full max-w-sm">
         <div className="flex justify-center">
-          <Logo className="h-auto w-[min(16rem,70vw)]" />
+          <Logo className={metVoorbeeld ? 'h-auto w-32' : 'h-auto w-[min(16rem,70vw)]'} />
         </div>
 
         {!vergeten && (
           <div className="mt-5 text-center">
             <h1 className="font-display text-2xl font-bold text-foreground">
-              {isSignUp ? t('Maak je account') : t('Samen één boodschappenlijst')}
+              {isSignUp ? t('Maak je account')
+                : metVoorbeeld ? t('Plak een recept en je lijst staat klaar')
+                : t('Samen één boodschappenlijst')}
             </h1>
           </div>
         )}
+
+        {metVoorbeeld && <ReceptVoorbeeld className="mt-5" />}
 
         {modus === 'inloggen' && (
           <div className="mt-6">
@@ -180,10 +190,12 @@ const handleGoogleLogin = async () => {
               className="min-h-[52px] w-full"
               onClick={async () => {
                 setLoading(true);
+                void telStart('tik');
                 const captchaToken = await captcha.neemToken();
                 const { error } = await supabase.auth.signInAnonymously({ options: { captchaToken, data: { bron: leesBron() } } });
                 captcha.reset();
                 if (error) {
+                  void telStart('mislukt');
                   toast.error(error.code === 'captcha_failed'
                     ? t(authFoutmelding(error, 'inloggen'))
                     : t("Er ging iets mis bij het starten als gast"));
@@ -196,7 +208,11 @@ const handleGoogleLogin = async () => {
                 ? t("Begin je lijst zonder account")
                 : captcha.vinkjeNodig ? t("Zet eerst het vinkje hieronder") : t("Even geduld…")}
             </Button>
-            <p className="mt-2 text-center text-xs text-muted-foreground">{t('Samen een lijst delen is gratis.')}</p>
+            <p className="mt-2 text-center text-xs text-muted-foreground">
+              {metVoorbeeld
+                ? t('Gratis: samen delen en {0} receptlinks per maand.', [FREE_LIMIT])
+                : t('Samen een lijst delen is gratis.')}
+            </p>
           </div>
         )}
 
@@ -209,7 +225,7 @@ const handleGoogleLogin = async () => {
           </p>
         )}
 
-        <InstallTip className="mt-6" />
+        {!vanTikTok && <InstallTip className="mt-6" />}
 
         <div className="mt-7 space-y-3">
           {vergeten ? (
@@ -223,6 +239,8 @@ const handleGoogleLogin = async () => {
             <>
               <button
                 type="button"
+                // Google weigert inloggen in de browser van TikTok zelf.
+                hidden={vanTikTok && currentInstallWay().endsWith('-in-app')}
                 onClick={handleGoogleLogin}
                 className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-xl border-[1.5px] border-border-strong bg-white text-[0.9375rem] font-semibold text-[#1F1F1F] shadow-flat transition-[background-color,box-shadow,transform] duration-150 ease-smooth hover:shadow-soft active:scale-[.99] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
               >

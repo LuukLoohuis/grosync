@@ -563,7 +563,7 @@ export type Database = {
       admin_set_plus: { Args: { _user: string; _on: boolean; _note?: string | null }; Returns: boolean }
       admin_trechter: {
         Args: { _dagen?: number }
-        Returns: { account: number; bezoek: number; bron: string; gestart: number; partner: number; plus: number; uitnodiging: number }[]
+        Returns: { account: number; bezoek: number; bron: string; gestart: number; mislukt: number; partner: number; plus: number; tik: number; uitnodiging: number }[]
       }
       admin_usage: {
         Args: { _months?: number }
@@ -586,7 +586,7 @@ export type Database = {
       }
       has_shared_access: { Args: { _owner: string }; Returns: boolean }
       is_admin: { Args: Record<string, never>; Returns: boolean }
-      tel_bezoek: { Args: { _bron?: string }; Returns: undefined }
+      tel_bezoek: { Args: { _bron?: string; _wat?: string }; Returns: undefined }
       is_plus: { Args: { _user: string }; Returns: boolean }
       is_valid_shared_list: { Args: { _list_id: string }; Returns: boolean }
       join_shared_list: { Args: { _share_code: string }; Returns: string }

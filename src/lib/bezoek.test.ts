@@ -23,6 +23,17 @@ describe('telBezoek', () => {
     expect(rpc).toHaveBeenCalledWith('tel_bezoek', { _bron: 'tiktok' });
   });
 
+  it('telt elke tik op de startknop en elke mislukte start', async () => {
+    vi.stubEnv('PROD', true);
+    const { telStart } = await import('./bezoek');
+    await telStart('tik');
+    await telStart('mislukt');
+    expect(rpc.mock.calls).toEqual([
+      ['tel_bezoek', { _bron: 'tiktok', _wat: 'tik' }],
+      ['tel_bezoek', { _bron: 'tiktok', _wat: 'mislukt' }],
+    ]);
+  });
+
   it('telt niet tijdens ontwikkelen', async () => {
     vi.stubEnv('PROD', false);
     const { telBezoek } = await import('./bezoek');
